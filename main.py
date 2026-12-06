@@ -552,33 +552,55 @@ def next_post_id():
     return str(post_id)
 
 
-async def publish_post_to_channel(context, post):
-    chat_id = MAIN_CHANNEL
-    post_type = post.get("type")
+async def broadcast_post_to_users(context, post):
+    """Построишро ба ҳамаи корбароне мефиристад, ки ботро /start кардаанд."""
+    user_ids = list(dict.fromkeys(int(uid) for uid in db.get("users", [])))
+    sent_messages = []
+    success = 0
+    failed = 0
 
-    if post_type == "photo":
-        sent = await context.bot.send_photo(
-            chat_id=chat_id,
-            photo=post["file_id"],
-            caption=post.get("caption", ""),
-        )
-    elif post_type == "video":
-        sent = await context.bot.send_video(
-            chat_id=chat_id,
-            video=post["file_id"],
-            caption=post.get("caption", ""),
-        )
-    else:
-        sent = await context.bot.send_message(
-            chat_id=chat_id,
-            text=post.get("text", ""),
-        )
+    for user_id in user_ids:
+        try:
+            post_type = post.get("type")
 
-    post["message_id"] = sent.message_id
+            if post_type == "photo":
+                sent = await context.bot.send_photo(
+                    chat_id=user_id,
+                    photo=post["file_id"],
+                    caption=post.get("caption", ""),
+                )
+            elif post_type == "video":
+                sent = await context.bot.send_video(
+                    chat_id=user_id,
+                    video=post["file_id"],
+                    caption=post.get("caption", ""),
+                )
+            else:
+                sent = await context.bot.send_message(
+                    chat_id=user_id,
+                    text=post.get("text", ""),
+                )
+
+            sent_messages.append({
+                "user_id": user_id,
+                "message_id": sent.message_id,
+            })
+            success += 1
+            # Паҳнкунии пайдарпай барои кам кардани хатари маҳдудияти Telegram.
+            await asyncio.sleep(0.05)
+
+        except Exception as error:
+            failed += 1
+            logging.warning("Broadcast failed for user %s: %s", user_id, error)
+
+    post["sent_messages"] = sent_messages
+    post["sent_count"] = success
+    post["failed_count"] = failed
     post["status"] = "published"
     post["published_at"] = datetime.now(DUSHANBE_TZ).isoformat()
     await save_database()
-    return sent
+
+    return success, failed
 
 
 # JobQueue ба ҷои while/sleep истифода мешавад.
@@ -598,8 +620,8 @@ async def scheduler_job(context: ContextTypes.DEFAULT_TYPE):
             if publish_at > now:
                 continue
 
-            await publish_post_to_channel(app, post)
-            logging.info("Scheduled post published: %s", post_id)
+            success, failed = await broadcast_post_to_users(app, post)
+            logging.info("Scheduled broadcast %s: sent=%s failed=%s", post_id, success, failed)
 
         except Exception:
             logging.exception("Scheduled post failed: %s", post_id)
@@ -626,7 +648,7 @@ async def begin_post(
     else:
         await update.callback_query.message.reply_text(
             "📢 Матн, сурат ё видеои постро фиристед.\n"
-            "Пост фавран дар канали @kinoj90 нашр мешавад."
+            "Пост ба ҳамаи корбароне, ки ботро /start кардаанд, фиристода мешавад."
         )
 
 
@@ -672,9 +694,13 @@ async def save_post_content(update: Update, context: ContextTypes.DEFAULT_TYPE):
     else:
         db["posts"][post_id] = post
         try:
-            await publish_post_to_channel(context, db["posts"][post_id])
+            success, failed = await broadcast_post_to_users(
+                context, db["posts"][post_id]
+            )
             await message.reply_text(
-                "✅ Пост дар канал нашр шуд!\n"
+                "✅ Пости бот фиристода шуд!\n"
+                f"👥 Расид: {success}\n"
+                f"⚠️ Нарасид: {failed}\n"
                 f"🆔 Рамзи пост: {post_id}",
                 reply_markup=admin_keyboard(),
             )
@@ -683,7 +709,7 @@ async def save_post_content(update: Update, context: ContextTypes.DEFAULT_TYPE):
             db["posts"].pop(post_id, None)
             await save_database()
             await message.reply_text(
-                "❌ Пост нашр нашуд. Ботро дар @kinoj90 администратор кунед.\n"
+                "❌ Ҳангоми фиристодани пост хато шуд.\n"
                 f"Хато: {error}"
             )
 
@@ -702,24 +728,28 @@ async def delete_post_by_id(
         )
         return
 
-    if post.get("status") == "published" and post.get("message_id"):
+    deleted = 0
+    failed = 0
+    for item in post.get("sent_messages", []):
         try:
             await context.bot.delete_message(
-                chat_id=MAIN_CHANNEL,
-                message_id=post["message_id"],
+                chat_id=item["user_id"],
+                message_id=item["message_id"],
             )
+            deleted += 1
         except Exception as error:
-            await update.effective_message.reply_text(
-                "⚠️ Пост аз база хориҷ карда намешавад, зеро аз канал пок нашуд.\n"
-                "Иҷозати Delete Messages-и ботро санҷед.\n"
-                f"Хато: {error}"
+            failed += 1
+            logging.warning(
+                "Could not delete broadcast message for %s: %s",
+                item.get("user_id"), error
             )
-            return
 
     del db["posts"][str(post_id)]
     await save_database()
     await update.effective_message.reply_text(
-        f"✅ Пост {post_id} аз канал ва базаи бот пок карда шуд.",
+        f"✅ Пост {post_id} аз база пок шуд.\n"
+        f"🗑 Паёмҳои покшуда: {deleted}\n"
+        f"⚠️ Пок нашуд: {failed}",
         reply_markup=admin_keyboard(),
     )
 
