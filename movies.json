@@ -157,7 +157,7 @@
     874101757,
     5889919487
   ],
-  "requests": 122,
+  "requests": 123,
   "pending_requests": {
     "8932813495": {
       "chat_id": -1004307552065,
@@ -366,8 +366,10 @@
       "type": "text",
       "text": "Салом",
       "created_at": "2026-12-06T19:17:20.376705+05:00",
-      "status": "scheduled",
-      "publish_at": "2026-12-06T19:18:00+05:00"
+      "status": "published",
+      "publish_at": "2026-12-06T19:18:00+05:00",
+      "message_id": 4509,
+      "published_at": "2026-12-06T19:18:00.755124+05:00"
     }
   },
   "next_post_id": 2
