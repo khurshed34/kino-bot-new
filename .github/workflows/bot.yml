@@ -1,4 +1,3 @@
-
 name: Kino Bot
 
 on:
@@ -16,7 +15,7 @@ concurrency:
 jobs:
   run-bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 355
 
     steps:
       - name: Get repository
