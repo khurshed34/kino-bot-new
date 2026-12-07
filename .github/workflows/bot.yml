@@ -16,7 +16,7 @@ concurrency:
 jobs:
   run-bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 290
+    timeout-minutes: 300
 
     steps:
       - name: Get repository
@@ -36,7 +36,7 @@ jobs:
           pip install -r requirements.txt
 
       - name: Start Kino Bot
-        timeout-minutes: 280
+        timeout-minutes: 295
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
