@@ -46,7 +46,7 @@ BRANCH = os.getenv("GITHUB_REF_NAME", "main")
 DUSHANBE_TZ = timezone(timedelta(hours=5))
 
 SCHEDULER_INTERVAL = 15
-BACKUP_EVERY = 10
+BACKUP_EVERY = 5
 
 REQUIRED_CHANNELS = [
     {
@@ -67,11 +67,12 @@ REQUIRED_CHANNELS = [
 ]
 
 logging.basicConfig(
-    format="%(asctime)s - %(levelname)s - %(message)s",
+    format="%(asctime)s | %(levelname)s | %(message)s",
     level=logging.INFO,
 )
 
 save_lock = asyncio.Lock()
+active_posts = set()
 
 
 # =========================================================
@@ -93,46 +94,144 @@ def default_database():
     }
 
 
-def load_db():
+def github_api_url():
+    return (
+        f"https://api.github.com/repos/{REPOSITORY}"
+        f"/contents/{DB_FILE}"
+    )
+
+
+def github_headers():
+    return {
+        "Authorization": f"Bearer {GITHUB_TOKEN}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+
+
+def github_restore():
+    """
+    Агар movies.json дар компютери Actions набошад,
+    база аз GitHub барқарор карда мешавад.
+    """
+
+    if not GITHUB_TOKEN:
+        return False
+
+    url = f"{github_api_url()}?ref={BRANCH}"
+
+    try:
+        request = urllib.request.Request(
+            url,
+            headers=github_headers(),
+        )
+
+        with urllib.request.urlopen(
+            request,
+            timeout=30,
+        ) as response:
+            result = json.loads(response.read())
+
+        encoded = result.get("content", "")
+        content = base64.b64decode(encoded).decode("utf-8")
+
+        data = json.loads(content)
+
+        if not isinstance(data, dict):
+            return False
+
+        temporary = DB_FILE + ".restore"
+
+        with open(temporary, "w", encoding="utf-8") as file:
+            json.dump(
+                data,
+                file,
+                ensure_ascii=False,
+                indent=2,
+            )
+
+        os.replace(temporary, DB_FILE)
+
+        logging.info("DATABASE RESTORED FROM GITHUB")
+        return True
+
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            logging.info("GitHub database not found yet")
+        else:
+            logging.exception("GitHub restore HTTP error")
+
+    except Exception:
+        logging.exception("GitHub restore failed")
+
+    return False
+
+
+def normalize_database(data):
     default = default_database()
+
+    if not isinstance(data, dict):
+        return default
+
+    for key, value in default.items():
+        if key not in data:
+            data[key] = value
+
+    for key in (
+        "users",
+        "request_users",
+        "instagram_confirmed",
+    ):
+        try:
+            data[key] = list(set(
+                int(x) for x in (data.get(key) or [])
+            ))
+        except Exception:
+            data[key] = []
+
+    for key in (
+        "movies",
+        "pending_requests",
+        "joined_at",
+        "last_active",
+        "posts",
+    ):
+        if not isinstance(data.get(key), dict):
+            data[key] = {}
+
+    try:
+        data["requests"] = int(data.get("requests", 0))
+    except Exception:
+        data["requests"] = 0
+
+    try:
+        data["next_post_id"] = int(
+            data.get("next_post_id", 1)
+        )
+    except Exception:
+        data["next_post_id"] = 1
+
+    return data
+
+
+def load_db():
+    if not os.path.exists(DB_FILE):
+        github_restore()
 
     try:
         with open(DB_FILE, "r", encoding="utf-8") as file:
             data = json.load(file)
 
-        if not isinstance(data, dict):
-            return default
-
-        for key, value in default.items():
-            data.setdefault(key, value)
-
-        for key in (
-            "users",
-            "request_users",
-            "instagram_confirmed",
-        ):
-            data[key] = list(set(
-                int(x) for x in data.get(key, [])
-            ))
-
-        for key in (
-            "movies",
-            "pending_requests",
-            "joined_at",
-            "last_active",
-            "posts",
-        ):
-            if not isinstance(data[key], dict):
-                data[key] = {}
-
-        return data
+        logging.info("DATABASE LOADED")
+        return normalize_database(data)
 
     except FileNotFoundError:
-        return default
+        logging.info("NEW DATABASE CREATED")
+        return default_database()
 
     except Exception:
         logging.exception("Database load error")
-        return default
+        return default_database()
 
 
 db = load_db()
@@ -142,27 +241,30 @@ def save_local():
     temporary_file = DB_FILE + ".tmp"
 
     with open(temporary_file, "w", encoding="utf-8") as file:
-        json.dump(db, file, ensure_ascii=False, indent=2)
+        json.dump(
+            db,
+            file,
+            ensure_ascii=False,
+            indent=2,
+        )
 
     os.replace(temporary_file, DB_FILE)
 
 
-def github_backup():
+def github_backup(content):
+    """
+    Нусхаи база ба GitHub фиристода мешавад.
+    """
+
     if not GITHUB_TOKEN:
         logging.warning("GITHUB_TOKEN missing")
         return False
 
     api_url = (
-        f"https://api.github.com/repos/{REPOSITORY}"
-        f"/contents/{DB_FILE}?ref={BRANCH}"
+        f"{github_api_url()}?ref={BRANCH}"
     )
 
-    headers = {
-        "Authorization": f"Bearer {GITHUB_TOKEN}",
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-    }
-
+    headers = github_headers()
     sha = None
 
     try:
@@ -175,22 +277,33 @@ def github_backup():
             request,
             timeout=30,
         ) as response:
-            sha = json.loads(response.read()).get("sha")
+            existing = json.loads(response.read())
+
+        sha = existing.get("sha")
+
+        try:
+            old_content = base64.b64decode(
+                existing.get("content", "")
+            ).decode("utf-8")
+
+            if old_content == content:
+                logging.info("GitHub database already up to date")
+                return True
+
+        except Exception:
+            pass
 
     except urllib.error.HTTPError as error:
         if error.code != 404:
-            logging.error("GitHub read error: %s", error)
+            logging.error(
+                "GitHub read error: %s",
+                error,
+            )
             return False
 
     except Exception:
         logging.exception("GitHub read failed")
         return False
-
-    content = json.dumps(
-        db,
-        ensure_ascii=False,
-        indent=2,
-    )
 
     payload = {
         "message": "Update Kino Bot database",
@@ -204,7 +317,7 @@ def github_backup():
         payload["sha"] = sha
 
     request = urllib.request.Request(
-        api_url.split("?")[0],
+        github_api_url(),
         data=json.dumps(payload).encode("utf-8"),
         headers=headers,
         method="PUT",
@@ -216,7 +329,7 @@ def github_backup():
             timeout=30,
         ) as response:
             logging.info(
-                "GitHub backup OK: %s",
+                "GITHUB BACKUP SUCCESS | %s",
                 response.status,
             )
             return True
@@ -227,12 +340,25 @@ def github_backup():
 
 
 async def save_database(backup=True):
+    """
+    Сабти база дар файл ва дар ҳолати зарурӣ GitHub.
+    """
+
     async with save_lock:
         try:
             save_local()
 
             if backup:
-                await asyncio.to_thread(github_backup)
+                content = json.dumps(
+                    db,
+                    ensure_ascii=False,
+                    indent=2,
+                )
+
+                await asyncio.to_thread(
+                    github_backup,
+                    content,
+                )
 
         except Exception:
             logging.exception("Database save failed")
@@ -304,6 +430,7 @@ def subscription_keyboard(missing, user_id):
                 url=INSTAGRAM_URL,
             )
         ])
+
         buttons.append([
             InlineKeyboardButton(
                 "✅ Ман обуна шудам",
@@ -387,7 +514,10 @@ async def show_subscription_status(
     errors,
     user_id,
 ):
-    text = "🎬 Барои дастрасӣ ба кино шартҳои зеринро иҷро кунед:\n\n"
+    text = (
+        "🎬 Барои дастрасӣ ба кино шартҳои "
+        "зеринро иҷро кунед:\n\n"
+    )
 
     for channel in missing:
         text += "❌ " + channel["name"] + "\n"
@@ -439,8 +569,6 @@ async def join_request_handler(
     user_id = int(join_request.from_user.id)
     user_key = str(user_id)
 
-    # Дархосткунанда ба рӯйхати паҳнкунии постҳо
-    # дохил намешавад, то вақте ки /start назадааст.
     if user_id not in db["request_users"]:
         db["request_users"].append(user_id)
 
@@ -496,7 +624,10 @@ async def send_movie(chat_id, context, code):
     await save_database()
 
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def start(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+):
     user = update.effective_user
     user_id = user.id
 
@@ -665,6 +796,7 @@ async def calculate_stats(context):
 
         if errors:
             unknown += 1
+
         elif not missing:
             telegram_ok += 1
 
@@ -681,10 +813,16 @@ async def calculate_stats(context):
         active = db["last_active"].get(str(user_id))
 
         try:
-            if joined and datetime.fromisoformat(joined).date() == today:
+            if (
+                joined
+                and datetime.fromisoformat(joined).date() == today
+            ):
                 new_today += 1
 
-            if active and datetime.fromisoformat(active).date() == today:
+            if (
+                active
+                and datetime.fromisoformat(active).date() == today
+            ):
                 active_today += 1
 
         except Exception:
@@ -753,98 +891,126 @@ async def send_one_post(context, user_id, post):
 
 async def broadcast_post_to_users(context, post):
     """
-    Постро ба корбарони /start карда фиристода мешавад.
-    Рӯйхати фиристодашудаҳо нигоҳ дошта мешавад.
+    Пост ба корбарони /start карда фиристода мешавад.
+    Рӯйхати фиристодашудаҳо дар база нигоҳ дошта мешавад.
     """
 
-    user_ids = list(dict.fromkeys(
-        int(uid) for uid in db.get("users", [])
-    ))
-
-    post.setdefault("sent_messages", [])
-    post.setdefault("sent_user_ids", [])
-
-    sent_ids = set(
-        int(uid) for uid in post["sent_user_ids"]
+    post_id = str(
+        next(
+            (
+                key for key, value in db["posts"].items()
+                if value is post
+            ),
+            "",
+        )
     )
 
-    success = len(sent_ids)
-    failed = 0
-    new_sent = 0
+    if post_id and post_id in active_posts:
+        logging.warning(
+            "POST %s IS ALREADY RUNNING",
+            post_id,
+        )
+        return 0, 0
 
-    post["status"] = "publishing"
-    await save_database()
+    if post_id:
+        active_posts.add(post_id)
 
-    for user_id in user_ids:
-        if user_id in sent_ids:
-            continue
+    try:
+        user_ids = list(dict.fromkeys(
+            int(uid) for uid in db.get("users", [])
+        ))
 
-        try:
-            sent = await send_one_post(
-                context,
-                user_id,
-                post,
-            )
+        post.setdefault("sent_messages", [])
+        post.setdefault("sent_user_ids", [])
 
-            post["sent_messages"].append({
-                "user_id": user_id,
-                "message_id": sent.message_id,
-            })
+        sent_ids = set(
+            int(uid) for uid in post["sent_user_ids"]
+        )
 
-            post["sent_user_ids"].append(user_id)
+        success = len(sent_ids)
+        failed = 0
+        new_sent = 0
 
-            sent_ids.add(user_id)
-            success += 1
-            new_sent += 1
+        post["status"] = "publishing"
+        await save_database()
 
-            # Сабти маҳаллӣ баъди ҳар фиристодан.
-            save_local()
+        for user_id in user_ids:
+            if user_id in sent_ids:
+                continue
 
-            # Backup-и GitHub ҳар 10 паёми нав.
-            if new_sent >= BACKUP_EVERY:
-                await asyncio.to_thread(github_backup)
-                new_sent = 0
+            try:
+                sent = await send_one_post(
+                    context,
+                    user_id,
+                    post,
+                )
 
-            await asyncio.sleep(0.05)
+                post["sent_messages"].append({
+                    "user_id": user_id,
+                    "message_id": sent.message_id,
+                })
 
-        except Exception as error:
-            failed += 1
+                post["sent_user_ids"].append(user_id)
 
-            logging.warning(
-                "Broadcast failed | USER=%s | %s",
-                user_id,
-                error,
-            )
+                sent_ids.add(user_id)
+                success += 1
+                new_sent += 1
 
-    post["sent_count"] = success
-    post["failed_count"] = failed
-    post["status"] = "published"
-    post["published_at"] = (
-        datetime.now(DUSHANBE_TZ).isoformat()
-    )
+                # Сабти маҳаллӣ баъди ҳар паём.
+                # Нусхаи GitHub баъди ҳар 5 паёми нав.
+                await save_database(
+                    backup=(new_sent % BACKUP_EVERY == 0)
+                )
 
-    await save_database()
+                await asyncio.sleep(0.05)
 
-    logging.info(
-        "POST FINISHED | SENT=%s | FAILED=%s",
-        success,
-        failed,
-    )
+            except Exception as error:
+                failed += 1
 
-    return success, failed
+                logging.warning(
+                    "BROADCAST FAILED | USER=%s | %s",
+                    user_id,
+                    error,
+                )
+
+        post["sent_count"] = len(sent_ids)
+        post["failed_count"] = failed
+        post["status"] = "published"
+        post["published_at"] = (
+            datetime.now(DUSHANBE_TZ).isoformat()
+        )
+
+        await save_database(backup=True)
+
+        logging.info(
+            "POST FINISHED | SENT=%s | FAILED=%s",
+            success,
+            failed,
+        )
+
+        return success, failed
+
+    finally:
+        if post_id:
+            active_posts.discard(post_id)
 
 
 # =========================================================
 # SCHEDULER
 # =========================================================
 
-async def scheduler_job(context: ContextTypes.DEFAULT_TYPE):
+async def scheduler_job(
+    context: ContextTypes.DEFAULT_TYPE,
+):
     now = datetime.now(DUSHANBE_TZ)
 
     for post_id, post in list(db["posts"].items()):
         status = post.get("status")
 
         if status not in ("scheduled", "publishing"):
+            continue
+
+        if post_id in active_posts:
             continue
 
         if status == "scheduled":
@@ -863,9 +1029,10 @@ async def scheduler_job(context: ContextTypes.DEFAULT_TYPE):
 
             except Exception:
                 logging.exception(
-                    "Invalid publish time: %s",
+                    "INVALID POST TIME: %s",
                     post_id,
                 )
+
                 post["status"] = "failed"
                 await save_database()
                 continue
@@ -890,7 +1057,7 @@ async def scheduler_job(context: ContextTypes.DEFAULT_TYPE):
 
         except Exception:
             logging.exception(
-                "Scheduled post error: %s",
+                "SCHEDULED POST ERROR: %s",
                 post_id,
             )
 
@@ -970,7 +1137,7 @@ async def save_post_content(
 
         db["posts"][post_id] = post
 
-        await save_database()
+        await save_database(backup=True)
 
         await message.reply_text(
             "✅ Пост барои вақти интихобшуда сабт шуд!\n\n"
@@ -983,7 +1150,7 @@ async def save_post_content(
         post["status"] = "publishing"
         db["posts"][post_id] = post
 
-        await save_database()
+        await save_database(backup=True)
 
         try:
             success, failed = await broadcast_post_to_users(
@@ -1036,14 +1203,15 @@ async def delete_post_by_id(
 
         except Exception as error:
             failed += 1
+
             logging.warning(
-                "Delete failed: %s",
+                "DELETE FAILED: %s",
                 error,
             )
 
     del db["posts"][str(post_id)]
 
-    await save_database()
+    await save_database(backup=True)
 
     await update.effective_message.reply_text(
         f"✅ Пост {post_id} нест карда шуд.\n\n"
@@ -1270,6 +1438,7 @@ async def admin_text(
             context,
             value,
         )
+
         context.user_data.clear()
         return
 
@@ -1312,6 +1481,7 @@ async def admin_text(
             await update.message.reply_text(
                 "❌ Ин рамзи кино ёфт нашуд."
             )
+
         else:
             channel_message_id = movie.get(
                 "channel_message_id"
@@ -1323,13 +1493,15 @@ async def admin_text(
                         chat_id=MAIN_CHANNEL,
                         message_id=channel_message_id,
                     )
+
                 except Exception:
                     logging.exception(
                         "Could not delete channel post"
                     )
 
             del db["movies"][code]
-            await save_database()
+
+            await save_database(backup=True)
 
             await update.message.reply_text(
                 f"✅ Кинои {code} нест карда шуд.",
@@ -1414,7 +1586,7 @@ async def publish_movie(
             "channel_message_id": sent.message_id,
         }
 
-        await save_database()
+        await save_database(backup=True)
 
         await update.effective_message.reply_text(
             f"✅ Кино нашр шуд!\n"
@@ -1482,7 +1654,26 @@ async def cancel_command(
 
 
 # =========================================================
-# STARTUP
+# ERROR HANDLER
+# =========================================================
+
+async def error_handler(
+    update: object,
+    context: ContextTypes.DEFAULT_TYPE,
+):
+    logging.error(
+        "BOT ERROR",
+        exc_info=context.error,
+    )
+
+    try:
+        await save_database(backup=False)
+    except Exception:
+        logging.exception("Error handler database save failed")
+
+
+# =========================================================
+# STARTUP AND SHUTDOWN
 # =========================================================
 
 async def post_init(app: Application):
@@ -1492,6 +1683,9 @@ async def post_init(app: Application):
     logging.info("Users: %s", len(db["users"]))
     logging.info("Requests: %s", len(db["pending_requests"]))
     logging.info("Posts: %s", len(db["posts"]))
+
+    # Ҳангоми оғоз база нигоҳ дошта мешавад.
+    await save_database(backup=True)
 
     # Барқарор кардани постҳои нотамом.
     for post_id, post in db["posts"].items():
@@ -1512,6 +1706,15 @@ async def post_init(app: Application):
     logging.info("==============================")
 
 
+async def post_shutdown(app: Application):
+    logging.info("KINO BOT SHUTTING DOWN")
+
+    # Пеш аз қатъ база ба GitHub сабт мешавад.
+    await save_database(backup=True)
+
+    logging.info("FINAL DATABASE SAVE FINISHED")
+
+
 # =========================================================
 # MAIN
 # =========================================================
@@ -1526,6 +1729,7 @@ def main():
         Application.builder()
         .token(TOKEN)
         .post_init(post_init)
+        .post_shutdown(post_shutdown)
         .build()
     )
 
@@ -1593,6 +1797,8 @@ def main():
             admin_text,
         )
     )
+
+    app.add_error_handler(error_handler)
 
     logging.info("POLLING STARTING")
 
