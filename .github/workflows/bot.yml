@@ -1,8 +1,8 @@
-
 name: Kino Bot
 
 on:
   workflow_dispatch:
+
   schedule:
     - cron: "0 */5 * * *"
 
@@ -22,13 +22,14 @@ jobs:
       - name: Get repository
         uses: actions/checkout@v4
         with:
-          persist-credentials: true
+          persist-credentials: false
           ref: main
 
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: "pip"
 
       - name: Install requirements
         run: |
@@ -46,9 +47,8 @@ jobs:
         run: |
           python -u main.py
 
-      - name: Final database check
+      - name: Workflow finished
         if: always()
         run: |
           echo "Kino Bot session finished."
-          echo "Database backup is handled by main.py."
-          echo "Next scheduled start: every 5 hours."
+          echo "The next scheduled run will start automatically."
