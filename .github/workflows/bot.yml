@@ -3,8 +3,9 @@ name: Kino Bot
 
 on:
   workflow_dispatch:
+
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "0 */5 * * *"
 
 permissions:
   contents: write
@@ -19,24 +20,60 @@ jobs:
     timeout-minutes: 350
 
     steps:
+      # 1. Download repository
       - name: Get repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+          ref: main
 
-      - name: Set up Python
+      # 2. Install Python
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: pip
+          cache: "pip"
 
-      - name: Install libraries
+      # 3. Install libraries
+      - name: Install requirements
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Start Kino Bot
+      # 4. Start Kino Bot
+      - name: Run Kino Bot
+        timeout-minutes: 280
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          ADMIN_ID: "6777943949"
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_REF_NAME: ${{ github.ref_name }}
-        run: python main.py
+          GITHUB_REF_NAME: main
+        run: |
+          python -u main.py
+
+      # 5. Save database
+      - name: Save database to GitHub
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "Kino Bot"
+          git config user.email "kino-bot@users.noreply.github.com"
+
+          git add movies.json
+
+          if git diff --cached --quiet; then
+            echo "No database changes"
+          else
+            git commit -m "Save Kino Bot database"
+            git push origin HEAD:main
+          fi
+
+      # 6. Finish
+      - name: Workflow finished
+        if: always()
+        run: |
+          echo "Kino Bot session finished."
+          echo "Next automatic start is scheduled."
