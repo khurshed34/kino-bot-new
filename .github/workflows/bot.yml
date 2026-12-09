@@ -1,17 +1,18 @@
+
 name: Kino Bot
 
 on:
   workflow_dispatch:
 
   schedule:
-    - cron: "0 */5 * * *"
+    - cron: "0 */6 * * *"
 
 permissions:
   contents: write
 
 concurrency:
   group: kino-bot
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   run-bot:
@@ -21,34 +22,19 @@ jobs:
     steps:
       - name: Get repository
         uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          ref: main
 
-      - name: Setup Python
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-          cache: "pip"
 
-      - name: Install requirements
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+      - name: Install libraries
+        run: pip install -r requirements.txt
 
-      - name: Run Kino Bot
-        timeout-minutes: 280
+      - name: Start bot
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          ADMIN_ID: "6777943949"
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_REF_NAME: main
-        run: |
-          python -u main.py
-
-      - name: Workflow finished
-        if: always()
-        run: |
-          echo "Kino Bot session finished."
-          echo "The next scheduled run will start automatically."
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: python -u main.py
