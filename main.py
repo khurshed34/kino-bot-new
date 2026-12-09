@@ -1,8 +1,8 @@
-
 import os
 import json
 import base64
 import asyncio
+import logging
 import urllib.request
 import urllib.error
 
@@ -11,6 +11,7 @@ from telegram import (
     InlineKeyboardButton,
     InlineKeyboardMarkup
 )
+
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -29,10 +30,10 @@ TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = 6777943949
 
 MAIN_CHANNEL = "@kinoj90"
-STORAGE_CHANNEL = "@ripm6"
+STORAGE_CHANNEL = "@kusyi8"
 
-REQUEST_CHANNEL = -1004473443170
-REQUEST_LINK = "https://t.me/+gWWLvmg8BMsyZmUy"
+REQUEST_CHANNEL = -1004307552065
+REQUEST_LINK = "https://t.me/+lb1ZPri4VWs3ZTUy"
 
 DB_FILE = "movies.json"
 
@@ -46,10 +47,26 @@ BRANCH = os.getenv("GITHUB_REF_NAME", "main")
 BACKUP_EVERY = 10
 
 REQUIRED_CHANNELS = [
-    {"id": "@merlin267", "url": "https://t.me/merlin267"},
-    {"id": REQUEST_CHANNEL, "url": REQUEST_LINK},
-    {"id": "@kinoj90", "url": "https://t.me/kinoj90"}
+    {
+        "id": "@merlin267",
+        "url": "https://t.me/merlin267"
+    },
+    {
+        "id": REQUEST_CHANNEL,
+        "url": REQUEST_LINK
+    },
+    {
+        "id": "@kinoj90",
+        "url": "https://t.me/kinoj90"
+    }
 ]
+
+logging.basicConfig(
+    format="%(asctime)s | %(levelname)s | %(message)s",
+    level=logging.INFO
+)
+
+logger = logging.getLogger("KINO_BOT")
 
 
 # =====================================================
@@ -61,19 +78,19 @@ def load_db():
         with open(DB_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
 
-            if isinstance(data, dict):
-                data.setdefault("movies", {})
-                data.setdefault("users", [])
-                data.setdefault("requests", 0)
-                data.setdefault("pending_requests", {})
-                data.setdefault("request_users", [])
-                data.setdefault("posts", {})
-                data.setdefault("next_post_id", 1)
+        if isinstance(data, dict):
+            data.setdefault("movies", {})
+            data.setdefault("users", [])
+            data.setdefault("requests", 0)
+            data.setdefault("pending_requests", {})
+            data.setdefault("request_users", [])
+            data.setdefault("posts", {})
+            data.setdefault("next_post_id", 1)
 
-                return data
+            return data
 
-    except Exception:
-        pass
+    except Exception as error:
+        logger.warning("Database load error: %s", error)
 
     return {
         "movies": {},
@@ -93,14 +110,19 @@ def save_local():
     temporary = DB_FILE + ".tmp"
 
     with open(temporary, "w", encoding="utf-8") as f:
-        json.dump(db, f, ensure_ascii=False, indent=2)
+        json.dump(
+            db,
+            f,
+            ensure_ascii=False,
+            indent=2
+        )
 
     os.replace(temporary, DB_FILE)
 
 
 def github_backup():
     if not GITHUB_TOKEN:
-        print("GITHUB_TOKEN missing")
+        logger.warning("GITHUB_TOKEN ёфт нашуд.")
         return
 
     url = (
@@ -117,16 +139,18 @@ def github_backup():
     sha = None
 
     try:
-        req = urllib.request.Request(url, headers=headers)
+        req = urllib.request.Request(
+            url,
+            headers=headers
+        )
 
         with urllib.request.urlopen(req, timeout=30) as response:
-            sha = json.loads(
-                response.read()
-            ).get("sha")
+            result = json.loads(response.read())
+            sha = result.get("sha")
 
     except urllib.error.HTTPError as error:
         if error.code != 404:
-            print("GitHub read error:", error)
+            logger.error("GitHub read error: %s", error)
             return
 
     content = json.dumps(
@@ -136,7 +160,7 @@ def github_backup():
     )
 
     payload = {
-        "message": "Save movie database",
+        "message": "Save Kino Bot database",
         "content": base64.b64encode(
             content.encode("utf-8")
         ).decode("utf-8"),
@@ -155,10 +179,10 @@ def github_backup():
 
     try:
         with urllib.request.urlopen(req, timeout=30) as response:
-            print("GitHub backup OK:", response.status)
+            logger.info("GitHub backup OK: %s", response.status)
 
     except Exception as error:
-        print("GitHub backup failed:", error)
+        logger.error("GitHub backup failed: %s", error)
 
 
 async def save_database():
@@ -216,18 +240,7 @@ def admin_keyboard():
 async def check_subscription(user_id, context):
     missing = []
 
-    pending = db["pending_requests"].get(
-        str(user_id), {}
-    )
-
     for channel in REQUIRED_CHANNELS:
-
-        if (
-            channel["id"] == REQUEST_CHANNEL
-            and pending.get("status") == "pending"
-        ):
-            continue
-
         try:
             member = await context.bot.get_chat_member(
                 channel["id"],
@@ -250,7 +263,10 @@ async def check_subscription(user_id, context):
             missing.append(channel)
 
         except Exception as error:
-            print("Subscription error:", error)
+            logger.warning(
+                "Subscription check error: %s",
+                error
+            )
             missing.append(channel)
 
     return missing
@@ -313,8 +329,12 @@ async def join_request_handler(
             f"👤 Ном: {request.from_user.full_name}\n"
             f"🆔 ID: {user_id}"
         )
+
     except Exception as error:
-        print("Admin notification error:", error)
+        logger.warning(
+            "Admin notification error: %s",
+            error
+        )
 
 
 # =====================================================
@@ -342,7 +362,7 @@ async def send_movie(chat_id, context, code):
         await save_database()
 
     except Exception as error:
-        print("Movie sending error:", error)
+        logger.error("Movie sending error: %s", error)
 
         await context.bot.send_message(
             chat_id,
@@ -372,14 +392,18 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not context.args:
         await update.message.reply_text(
             "🎬 Хуш омадед!\n"
-            "Барои гирифтани кино тугмаи Тамошоро аз канали мо пахш кунед."
+            "Барои гирифтани кино тугмаи Тамошоро "
+            "аз канали мо пахш кунед."
         )
         return
 
     code = context.args[0]
     context.user_data["movie_code"] = code
 
-    missing = await check_subscription(user_id, context)
+    missing = await check_subscription(
+        user_id,
+        context
+    )
 
     if missing:
         await update.message.reply_text(
@@ -395,7 +419,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
-async def check_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def check_button(update, context):
     query = update.callback_query
     await query.answer()
 
@@ -483,7 +507,6 @@ async def broadcast_post(bot, post_id):
     await save_database()
 
     for user_id in users:
-
         if user_id in already_sent:
             continue
 
@@ -514,8 +537,10 @@ async def broadcast_post(bot, post_id):
 
         except Exception as error:
             failed += 1
-            print(
-                f"Post error for user {user_id}:",
+
+            logger.warning(
+                "Post sending error for %s: %s",
+                user_id,
                 error
             )
 
@@ -580,17 +605,20 @@ async def delete_post(update, context, post_id):
     failed = 0
 
     for item in post.get("sent_messages", []):
-
         try:
             await context.bot.delete_message(
                 chat_id=item["user_id"],
                 message_id=item["message_id"]
             )
+
             deleted += 1
 
         except Exception as error:
             failed += 1
-            print("Delete post error:", error)
+            logger.warning(
+                "Delete post error: %s",
+                error
+            )
 
     del db["posts"][str(post_id)]
 
@@ -708,16 +736,15 @@ async def admin_video(update, context):
             context.user_data["state"] = "title"
 
             await update.message.reply_text(
-                "✅ Видео дар канали хусусӣ нигоҳ дошта шуд.\n"
+                "✅ Видео дар канали нигоҳдорӣ сабт шуд.\n"
                 "Акнун номи киноро нависед."
             )
 
         except Exception as error:
-            print("Storage error:", error)
+            logger.error("Storage error: %r", error)
 
             await update.message.reply_text(
-                "❌ Видео ба канали хусусӣ фиристода нашуд. "
-                "Иҷозати администраторро санҷед."
+                f"❌ Хатои фиристодани видео:\n{error}"
             )
 
     elif state == "preview":
@@ -813,6 +840,7 @@ async def admin_text(update, context):
             await update.message.reply_text(
                 f"✅ Кинои {code} нест карда шуд."
             )
+
         else:
             await update.message.reply_text(
                 "❌ Ин рамз ёфт нашуд."
@@ -847,7 +875,9 @@ async def publish_movie(update, context):
     code = str(max(numbers, default=100) + 1)
 
     bot_info = await context.bot.get_me()
-    watch_url = f"https://t.me/{bot_info.username}?start={code}"
+    watch_url = (
+        f"https://t.me/{bot_info.username}?start={code}"
+    )
 
     keyboard = InlineKeyboardMarkup([[
         InlineKeyboardButton(
@@ -904,11 +934,10 @@ async def publish_movie(update, context):
         )
 
     except Exception as error:
-        print("Publish error:", error)
+        logger.error("Publish error: %s", error)
 
         await update.effective_message.reply_text(
-            "❌ Нашри кино иҷро нашуд. "
-            "Иҷозати администраторро санҷед."
+            f"❌ Нашри кино иҷро нашуд:\n{error}"
         )
 
     context.user_data.clear()
@@ -956,11 +985,11 @@ async def cancel_command(update, context):
 # =====================================================
 
 async def post_init(app):
-    print("KINO BOT STARTED")
-    print("Movies loaded:", len(db["movies"]))
-    print("Users loaded:", len(db["users"]))
-    print("Posts loaded:", len(db["posts"]))
-    print("Join requests:", len(db["request_users"]))
+    logger.info("KINO BOT STARTED")
+    logger.info("Movies loaded: %s", len(db["movies"]))
+    logger.info("Users loaded: %s", len(db["users"]))
+    logger.info("Posts loaded: %s", len(db["posts"]))
+    logger.info("Join requests: %s", len(db["request_users"]))
 
 
 # =====================================================
