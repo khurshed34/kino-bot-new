@@ -1,19 +1,15 @@
+
 import os
 import json
 import base64
 import asyncio
-import logging
 import urllib.request
 import urllib.error
-import copy
-import threading
-
-from datetime import datetime, timezone, timedelta
 
 from telegram import (
     Update,
     InlineKeyboardButton,
-    InlineKeyboardMarkup,
+    InlineKeyboardMarkup
 )
 from telegram.ext import (
     Application,
@@ -22,21 +18,21 @@ from telegram.ext import (
     MessageHandler,
     ChatJoinRequestHandler,
     ContextTypes,
-    filters,
+    filters
 )
 
-# =========================================================
+# =====================================================
 # CONFIG
-# =========================================================
+# =====================================================
 
 TOKEN = os.getenv("BOT_TOKEN")
-ADMIN_ID = int(os.getenv("ADMIN_ID", "6777943949"))
+ADMIN_ID = 6777943949
 
 MAIN_CHANNEL = "@kinoj90"
-STORAGE_CHANNEL = "@kusyi8"
+STORAGE_CHANNEL = "@ripm6"
 
-REQUEST_CHANNEL = -1004307552065
-REQUEST_LINK = "https://t.me/+lb1ZPri4VWs3ZTUy"
+REQUEST_CHANNEL = -1004473443170
+REQUEST_LINK = "https://t.me/+gWWLvmg8BMsyZmUy"
 
 DB_FILE = "movies.json"
 
@@ -47,335 +43,178 @@ REPOSITORY = os.getenv(
 )
 BRANCH = os.getenv("GITHUB_REF_NAME", "main")
 
-DUSHANBE_TZ = timezone(timedelta(hours=5))
-
-# Захираи база ба GitHub ҳар 10 дақиқа
-BACKUP_INTERVAL = 600
-
-# Ҳангоми фиристодани пост ба ҳар 10 истифодабаранда backup
 BACKUP_EVERY = 10
 
 REQUIRED_CHANNELS = [
-    "@merlin267",
-    REQUEST_CHANNEL,
-    "@kinoj90",
+    {"id": "@merlin267", "url": "https://t.me/merlin267"},
+    {"id": REQUEST_CHANNEL, "url": REQUEST_LINK},
+    {"id": "@kinoj90", "url": "https://t.me/kinoj90"}
 ]
 
-logging.basicConfig(
-    format="%(asctime)s - %(levelname)s - %(message)s",
-    level=logging.INFO,
-)
 
-logger = logging.getLogger(__name__)
-
-save_lock = asyncio.Lock()
-github_backup_lock = threading.Lock()
-
-
-# =========================================================
+# =====================================================
 # DATABASE
-# =========================================================
+# =====================================================
 
-def default_db():
+def load_db():
+    try:
+        with open(DB_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+            if isinstance(data, dict):
+                data.setdefault("movies", {})
+                data.setdefault("users", [])
+                data.setdefault("requests", 0)
+                data.setdefault("pending_requests", {})
+                data.setdefault("request_users", [])
+                data.setdefault("posts", {})
+                data.setdefault("next_post_id", 1)
+
+                return data
+
+    except Exception:
+        pass
+
     return {
         "movies": {},
         "users": [],
         "requests": 0,
         "pending_requests": {},
         "request_users": [],
-        "joined_at": {},
-        "last_active": {},
         "posts": {},
-        "next_post_id": 1,
+        "next_post_id": 1
     }
-
-
-def load_db():
-    if not os.path.exists(DB_FILE):
-        return default_db()
-
-    try:
-        with open(DB_FILE, "r", encoding="utf-8") as file:
-            data = json.load(file)
-
-        if not isinstance(data, dict):
-            return default_db()
-
-        default = default_db()
-
-        for key, value in default.items():
-            if key not in data:
-                data[key] = value
-
-        if not isinstance(data["movies"], dict):
-            data["movies"] = {}
-
-        if not isinstance(data["users"], list):
-            data["users"] = []
-
-        if not isinstance(data["pending_requests"], dict):
-            data["pending_requests"] = {}
-
-        if not isinstance(data["request_users"], list):
-            data["request_users"] = []
-
-        if not isinstance(data["joined_at"], dict):
-            data["joined_at"] = {}
-
-        if not isinstance(data["last_active"], dict):
-            data["last_active"] = {}
-
-        if not isinstance(data["posts"], dict):
-            data["posts"] = {}
-
-        data["users"] = list(dict.fromkeys(data["users"]))
-        data["request_users"] = list(
-            dict.fromkeys(data["request_users"])
-        )
-
-        return data
-
-    except Exception:
-        logger.exception("Database loading failed")
-        return default_db()
 
 
 db = load_db()
 
 
 def save_local():
-    temporary_file = DB_FILE + ".tmp"
+    temporary = DB_FILE + ".tmp"
 
-    with open(temporary_file, "w", encoding="utf-8") as file:
-        json.dump(
-            db,
-            file,
-            ensure_ascii=False,
-            indent=2,
-        )
+    with open(temporary, "w", encoding="utf-8") as f:
+        json.dump(db, f, ensure_ascii=False, indent=2)
 
-    os.replace(temporary_file, DB_FILE)
+    os.replace(temporary, DB_FILE)
 
 
-# =========================================================
-# GITHUB BACKUP
-# =========================================================
-
-def github_backup(snapshot=None):
+def github_backup():
     if not GITHUB_TOKEN:
-        logger.warning("GITHUB_TOKEN is missing")
-        return False
+        print("GITHUB_TOKEN missing")
+        return
 
-    if snapshot is None:
-        snapshot = copy.deepcopy(db)
-
-    api_url = (
-        f"https://api.github.com/repos/"
-        f"{REPOSITORY}/contents/{DB_FILE}"
+    url = (
+        f"https://api.github.com/repos/{REPOSITORY}"
+        f"/contents/{DB_FILE}?ref={BRANCH}"
     )
 
     headers = {
         "Authorization": f"Bearer {GITHUB_TOKEN}",
         "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28",
-        "User-Agent": "Kino-Bot",
+        "X-GitHub-Api-Version": "2022-11-28"
     }
 
+    sha = None
+
+    try:
+        req = urllib.request.Request(url, headers=headers)
+
+        with urllib.request.urlopen(req, timeout=30) as response:
+            sha = json.loads(
+                response.read()
+            ).get("sha")
+
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            print("GitHub read error:", error)
+            return
+
     content = json.dumps(
-        snapshot,
+        db,
         ensure_ascii=False,
-        indent=2,
+        indent=2
     )
 
-    encoded_content = base64.b64encode(
-        content.encode("utf-8")
-    ).decode("utf-8")
+    payload = {
+        "message": "Save movie database",
+        "content": base64.b64encode(
+            content.encode("utf-8")
+        ).decode("utf-8"),
+        "branch": BRANCH
+    }
 
-    with github_backup_lock:
+    if sha:
+        payload["sha"] = sha
 
-        for attempt in range(1, 4):
-            try:
-                sha = None
+    req = urllib.request.Request(
+        url.split("?")[0],
+        data=json.dumps(payload).encode("utf-8"),
+        headers=headers,
+        method="PUT"
+    )
 
-                # Гирифтани SHA-и файли база
-                get_request = urllib.request.Request(
-                    api_url + "?ref=" + BRANCH,
-                    headers=headers,
-                )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as response:
+            print("GitHub backup OK:", response.status)
 
-                try:
-                    with urllib.request.urlopen(
-                        get_request,
-                        timeout=30,
-                    ) as response:
-                        result = json.loads(
-                            response.read().decode("utf-8")
-                        )
-                        sha = result.get("sha")
-
-                except urllib.error.HTTPError as error:
-                    if error.code != 404:
-                        raise
-
-                payload = {
-                    "message": "Update Kino Bot database",
-                    "content": encoded_content,
-                    "branch": BRANCH,
-                }
-
-                if sha:
-                    payload["sha"] = sha
-
-                request = urllib.request.Request(
-                    api_url,
-                    data=json.dumps(payload).encode("utf-8"),
-                    headers=headers,
-                    method="PUT",
-                )
-
-                with urllib.request.urlopen(
-                    request,
-                    timeout=45,
-                ) as response:
-                    if response.status in (200, 201):
-                        logger.info(
-                            "GitHub database backup successful"
-                        )
-                        return True
-
-            except Exception as error:
-                logger.warning(
-                    "GitHub backup attempt %s failed: %s",
-                    attempt,
-                    error,
-                )
-
-                if attempt < 3:
-                    import time
-                    time.sleep(attempt * 3)
-
-        logger.error("GitHub backup failed after 3 attempts")
-        return False
+    except Exception as error:
+        print("GitHub backup failed:", error)
 
 
-async def save_database(backup=False):
-    async with save_lock:
-        try:
-            save_local()
-
-            if backup:
-                snapshot = copy.deepcopy(db)
-
-                success = await asyncio.to_thread(
-                    github_backup,
-                    snapshot,
-                )
-
-                if not success:
-                    logger.error(
-                        "Local database saved, GitHub backup failed"
-                    )
-
-        except Exception:
-            logger.exception("Database saving failed")
+async def save_database():
+    save_local()
+    await asyncio.to_thread(github_backup)
 
 
-async def periodic_backup():
-    while True:
-        await asyncio.sleep(BACKUP_INTERVAL)
-        await save_database(backup=True)
-
-
-# =========================================================
-# USERS
-# =========================================================
-
-def add_user(user_id):
-    user_id = int(user_id)
-    now = datetime.now(DUSHANBE_TZ).isoformat()
-
-    if user_id not in db["users"]:
-        db["users"].append(user_id)
-        db["joined_at"][str(user_id)] = now
-
-    db["last_active"][str(user_id)] = now
-
+# =====================================================
+# ADMIN
+# =====================================================
 
 def is_admin(user_id):
-    return int(user_id) == ADMIN_ID
+    return user_id == ADMIN_ID
 
-
-# =========================================================
-# KEYBOARDS
-# =========================================================
 
 def admin_keyboard():
     return InlineKeyboardMarkup([
         [
             InlineKeyboardButton(
                 "➕ Иловаи кино",
-                callback_data="movie_add"
-            ),
+                callback_data="add"
+            )
+        ],
+        [
             InlineKeyboardButton(
                 "🗑 Нест кардани кино",
-                callback_data="movie_delete"
-            ),
+                callback_data="delete"
+            )
         ],
         [
             InlineKeyboardButton(
                 "📢 Иловаи пост",
                 callback_data="post_add"
-            ),
+            )
+        ],
+        [
             InlineKeyboardButton(
                 "🗑 Нест кардани пост",
                 callback_data="post_delete"
-            ),
+            )
         ],
         [
             InlineKeyboardButton(
-                "📊 Статистика",
+                "📊 Омори бот",
                 callback_data="stats"
-            ),
-        ],
+            )
+        ]
     ])
 
 
-def subscription_keyboard():
-    return InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton(
-                "📢 Merlin",
-                url="https://t.me/merlin267"
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                "📢 Канали заявка",
-                url=REQUEST_LINK
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                "📢 Dunyo Kino",
-                url="https://t.me/kinoj90"
-            ),
-        ],
-        [
-            InlineKeyboardButton(
-                "✅ Ман обуна шудам",
-                callback_data="check"
-            ),
-        ],
-    ])
+# =====================================================
+# SUBSCRIPTION
+# =====================================================
 
-
-# =========================================================
-# SUBSCRIPTION CHECK
-# =========================================================
-
-async def check_subscriptions(bot, user_id):
+async def check_subscription(user_id, context):
     missing = []
-    errors = []
 
     pending = db["pending_requests"].get(
         str(user_id), {}
@@ -384,57 +223,67 @@ async def check_subscriptions(bot, user_id):
     for channel in REQUIRED_CHANNELS:
 
         if (
-            channel == REQUEST_CHANNEL
+            channel["id"] == REQUEST_CHANNEL
             and pending.get("status") == "pending"
         ):
             continue
 
         try:
-            member = await bot.get_chat_member(
-                chat_id=channel,
-                user_id=user_id,
+            member = await context.bot.get_chat_member(
+                channel["id"],
+                user_id
             )
 
-            status = member.status
-
-            if status in (
+            if member.status in (
                 "member",
                 "administrator",
-                "creator",
+                "creator"
             ):
                 continue
 
-            if status == "restricted" and member.is_member:
+            if (
+                member.status == "restricted"
+                and member.is_member
+            ):
                 continue
 
             missing.append(channel)
 
         except Exception as error:
-            logger.warning(
-                "Subscription check failed for %s: %s",
-                channel,
-                error,
+            print("Subscription error:", error)
+            missing.append(channel)
+
+    return missing
+
+
+def sub_keyboard(missing):
+    buttons = []
+
+    for channel in missing:
+        buttons.append([
+            InlineKeyboardButton(
+                "➕ Обуна шудан",
+                url=channel["url"]
             )
-            errors.append(channel)
+        ])
 
-    return missing, errors
+    buttons.append([
+        InlineKeyboardButton(
+            "✅ Санҷиши обуна",
+            callback_data="check"
+        )
+    ])
+
+    return InlineKeyboardMarkup(buttons)
 
 
-async def show_subscription_status(message):
-    await message.reply_text(
-        "⛔ Барои тамошои кино аввал ба каналҳои зерин обуна шавед.\n\n"
-        "Пас аз обуна шудан тугмаи «Ман обуна шудам»-ро пахш кунед.",
-        reply_markup=subscription_keyboard(),
-    )
-
-
-# =========================================================
-# JOIN REQUEST
-# =========================================================
+# =====================================================
+# JOIN REQUESTS
+# =====================================================
 
 async def join_request_handler(
     update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
+    context: ContextTypes.DEFAULT_TYPE
 ):
     request = update.chat_join_request
 
@@ -445,130 +294,108 @@ async def join_request_handler(
         return
 
     user_id = request.from_user.id
-    now = datetime.now(DUSHANBE_TZ).isoformat()
 
     if user_id not in db["request_users"]:
         db["request_users"].append(user_id)
 
     db["pending_requests"][str(user_id)] = {
-        "chat_id": request.chat.id,
-        "date": now,
         "status": "pending",
+        "chat_id": request.chat.id,
+        "date": str(request.date)
     }
 
-    await save_database(backup=True)
+    await save_database()
 
     try:
         await context.bot.send_message(
-            chat_id=ADMIN_ID,
-            text=(
-                "📥 Дархости нави обуна\n\n"
-                f"👤 ID: {user_id}\n"
-                f"Ном: {request.from_user.full_name}"
-            ),
+            ADMIN_ID,
+            "📥 Дархости нави ҳамроҳшавӣ!\n\n"
+            f"👤 Ном: {request.from_user.full_name}\n"
+            f"🆔 ID: {user_id}"
         )
-    except Exception:
-        logger.exception("Admin notification failed")
+    except Exception as error:
+        print("Admin notification error:", error)
 
 
-# =========================================================
+# =====================================================
 # MOVIES
-# =========================================================
+# =====================================================
 
-async def send_movie(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
-    code: str,
-):
+async def send_movie(chat_id, context, code):
     movie = db["movies"].get(str(code))
 
     if not movie:
-        await update.effective_message.reply_text(
-            "❌ Ин кино ёфт нашуд."
+        await context.bot.send_message(
+            chat_id,
+            "❌ Ин кино дар база нест!"
         )
         return
 
     try:
         await context.bot.send_video(
-            chat_id=update.effective_chat.id,
+            chat_id=chat_id,
             video=movie["file_id"],
-            caption=(
-                f"🎬 {movie.get('title', 'Кино')}\n\n"
-                f"{movie.get('description', '')}"
-            ),
+            caption=movie.get("title", "🎬 Кино")
         )
 
         db["requests"] += 1
         await save_database()
 
-    except Exception:
-        logger.exception("Movie sending failed")
-        await update.effective_message.reply_text(
-            "❌ Ҳангоми фиристодани кино хато рӯй дод."
+    except Exception as error:
+        print("Movie sending error:", error)
+
+        await context.bot.send_message(
+            chat_id,
+            "❌ Ҳангоми фиристодани кино хато шуд."
         )
 
 
-# =========================================================
+# =====================================================
 # START
-# =========================================================
+# =====================================================
 
-async def start(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
-):
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
-    message = update.effective_message
+    user_id = user.id
 
-    if not user or not message:
-        return
+    if user_id not in db["users"]:
+        db["users"].append(user_id)
+        await save_database()
 
-    add_user(user.id)
-    await save_database()
-
-    if is_admin(user.id) and not context.args:
-        await message.reply_text(
-            "👨‍💻 Панели идоракунии Kino Bot",
-            reply_markup=admin_keyboard(),
+    if is_admin(user_id) and not context.args:
+        await update.message.reply_text(
+            "👑 Панели админ",
+            reply_markup=admin_keyboard()
         )
         return
 
     if not context.args:
-        await message.reply_text(
-            "🎬 Хуш омадед ба Kino Bot!\n\n"
-            "Барои тамошои кино аз пайванди кино истифода баред."
+        await update.message.reply_text(
+            "🎬 Хуш омадед!\n"
+            "Барои гирифтани кино тугмаи Тамошоро аз канали мо пахш кунед."
         )
         return
 
     code = context.args[0]
     context.user_data["movie_code"] = code
 
-    missing, errors = await check_subscriptions(
-        context.bot,
-        user.id,
-    )
+    missing = await check_subscription(user_id, context)
 
-    if errors:
-        await message.reply_text(
-            "⚠️ Ҳоло обунаи шуморо санҷида натавонистам. "
-            "Каме баъдтар боз кӯшиш кунед."
+    if missing:
+        await update.message.reply_text(
+            "❗ Барои гирифтани кино ба ҳамаи каналҳо обуна шавед:",
+            reply_markup=sub_keyboard(missing)
         )
         return
 
-    if missing:
-        await show_subscription_status(message)
-        return
+    await send_movie(
+        update.effective_chat.id,
+        context,
+        code
+    )
 
-    await send_movie(update, context, code)
 
-
-# =========================================================
-# SUBSCRIPTION BUTTON
-# =========================================================
-
-async def check_button(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
-):
+async def check_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
 
@@ -576,115 +403,66 @@ async def check_button(
 
     if not code:
         await query.message.reply_text(
-            "❌ Пайванди кино аз нав кушода нашудааст."
+            "Рамзи кино ёфт нашуд."
         )
         return
 
-    missing, errors = await check_subscriptions(
-        context.bot,
+    missing = await check_subscription(
         query.from_user.id,
+        context
     )
-
-    if errors:
-        await query.message.reply_text(
-            "⚠️ Санҷиши обуна муваққатан дастрас нест. "
-            "Баъдтар кӯшиш кунед."
-        )
-        return
 
     if missing:
         await query.message.reply_text(
-            "❌ Шумо ҳанӯз ба ҳамаи каналҳои зарурӣ обуна нашудаед.",
-            reply_markup=subscription_keyboard(),
+            "❗ Ҳоло ба ҳамаи каналҳо обуна нестед:",
+            reply_markup=sub_keyboard(missing)
         )
         return
 
     await send_movie(
-        update,
+        query.message.chat_id,
         context,
-        code,
+        code
     )
 
 
-# =========================================================
-# STATISTICS
-# =========================================================
-
-def get_stats():
-    now = datetime.now(DUSHANBE_TZ)
-    today = now.date()
-
-    new_today = 0
-    active_today = 0
-
-    for value in db["joined_at"].values():
-        try:
-            if datetime.fromisoformat(value).date() == today:
-                new_today += 1
-        except Exception:
-            pass
-
-    for value in db["last_active"].values():
-        try:
-            if datetime.fromisoformat(value).date() == today:
-                active_today += 1
-        except Exception:
-            pass
-
-    return (
-        "📊 Статистикаи Kino Bot\n\n"
-        f"👥 Истифодабарандагон: {len(db['users'])}\n"
-        f"🆕 Истифодабарандагони нав имрӯз: {new_today}\n"
-        f"🟢 Фаъол имрӯз: {active_today}\n"
-        f"🎬 Шумораи киноҳо: {len(db['movies'])}\n"
-        f"📢 Постҳо: {len(db['posts'])}\n"
-        f"▶️ Дархости кино: {db['requests']}\n"
-        f"📥 Дархостҳои канал: {len(db['request_users'])}"
-    )
-
-
-# =========================================================
+# =====================================================
 # POSTS
-# =========================================================
+# =====================================================
 
-def next_post_id():
+def create_post_id():
     post_id = int(db.get("next_post_id", 1))
     db["next_post_id"] = post_id + 1
     return str(post_id)
 
 
-async def send_one_post(bot, user_id, post):
-    post_type = post.get("type")
-    file_id = post.get("file_id")
-    text = post.get("text", "")
+async def send_post_to_user(bot, user_id, post):
+    post_type = post["type"]
 
     if post_type == "photo":
         message = await bot.send_photo(
             chat_id=user_id,
-            photo=file_id,
-            caption=text or None,
+            photo=post["file_id"],
+            caption=post.get("text") or None
         )
 
     elif post_type == "video":
         message = await bot.send_video(
             chat_id=user_id,
-            video=file_id,
-            caption=text or None,
+            video=post["file_id"],
+            caption=post.get("text") or None
         )
 
     else:
         message = await bot.send_message(
             chat_id=user_id,
-            text=text,
+            text=post["text"]
         )
 
     return message.message_id
 
 
-async def broadcast_post_to_users(
-    bot,
-    post_id,
-):
+async def broadcast_post(bot, post_id):
     post = db["posts"].get(str(post_id))
 
     if not post:
@@ -695,15 +473,14 @@ async def broadcast_post_to_users(
     post.setdefault("sent_messages", [])
     post.setdefault("sent_user_ids", [])
 
-    post["status"] = "publishing"
-
-    await save_database(backup=True)
-
-    sent = len(post["sent_user_ids"])
-    failed = 0
-    batch_count = 0
-
     already_sent = set(post["sent_user_ids"])
+
+    sent = len(already_sent)
+    failed = 0
+    batch = 0
+
+    post["status"] = "publishing"
+    await save_database()
 
     for user_id in users:
 
@@ -711,57 +488,54 @@ async def broadcast_post_to_users(
             continue
 
         try:
-            message_id = await send_one_post(
+            message_id = await send_post_to_user(
                 bot,
                 user_id,
-                post,
+                post
             )
 
             post["sent_messages"].append({
                 "user_id": user_id,
-                "message_id": message_id,
+                "message_id": message_id
             })
 
             post["sent_user_ids"].append(user_id)
 
             sent += 1
-            batch_count += 1
+            batch += 1
 
-            # Ҳар 10 фиристодан база ба GitHub меравад
-            backup_now = batch_count >= BACKUP_EVERY
+            save_local()
 
-            await save_database(backup=backup_now)
-
-            if backup_now:
-                batch_count = 0
+            if batch >= BACKUP_EVERY:
+                await save_database()
+                batch = 0
 
             await asyncio.sleep(0.05)
 
         except Exception as error:
             failed += 1
-            logger.warning(
-                "Post sending failed for %s: %s",
-                user_id,
-                error,
+            print(
+                f"Post error for user {user_id}:",
+                error
             )
 
     post["status"] = "published"
     post["sent"] = sent
     post["failed"] = failed
 
-    await save_database(backup=True)
+    await save_database()
 
     return sent, failed
 
 
-async def save_post_content(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
+async def create_post(
+    update,
+    context,
     post_type,
     file_id=None,
-    text="",
+    text=""
 ):
-    post_id = next_post_id()
+    post_id = create_post_id()
 
     db["posts"][post_id] = {
         "type": post_type,
@@ -769,26 +543,23 @@ async def save_post_content(
         "text": text,
         "sent_messages": [],
         "sent_user_ids": [],
-        "status": "created",
-        "created_at": datetime.now(
-            DUSHANBE_TZ
-        ).isoformat(),
+        "status": "created"
     }
 
-    await save_database(backup=True)
+    await save_database()
 
     await update.effective_message.reply_text(
         f"📢 Пост #{post_id} қабул шуд.\n"
-        "Фиристодан ба истифодабарандагон оғоз мешавад."
+        "Фиристодан оғоз шуд..."
     )
 
-    sent, failed = await broadcast_post_to_users(
+    sent, failed = await broadcast_post(
         context.bot,
-        post_id,
+        post_id
     )
 
     await update.effective_message.reply_text(
-        "✅ Фиристодани пост анҷом ёфт.\n\n"
+        "✅ Фиристодани пост анҷом ёфт!\n\n"
         f"📨 Фиристода шуд: {sent}\n"
         f"❌ Хато: {failed}"
     )
@@ -796,16 +567,12 @@ async def save_post_content(
     context.user_data.clear()
 
 
-async def delete_post_by_id(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
-    post_id,
-):
+async def delete_post(update, context, post_id):
     post = db["posts"].get(str(post_id))
 
     if not post:
         await update.effective_message.reply_text(
-            "❌ Пост ёфт нашуд."
+            "❌ Ин пост ёфт нашуд."
         )
         return
 
@@ -813,404 +580,367 @@ async def delete_post_by_id(
     failed = 0
 
     for item in post.get("sent_messages", []):
+
         try:
             await context.bot.delete_message(
                 chat_id=item["user_id"],
-                message_id=item["message_id"],
+                message_id=item["message_id"]
             )
             deleted += 1
 
-        except Exception:
+        except Exception as error:
             failed += 1
+            print("Delete post error:", error)
 
     del db["posts"][str(post_id)]
 
-    await save_database(backup=True)
-
-    await update.effective_message.reply_text(
-        "🗑 Нест кардани пост анҷом ёфт.\n\n"
-        f"✅ Нест шуд: {deleted}\n"
-        f"⚠️ Нест нашуд: {failed}"
-    )
+    await save_database()
 
     context.user_data.clear()
 
+    await update.effective_message.reply_text(
+        "🗑 Нест кардани пост анҷом ёфт!\n\n"
+        f"✅ Нест шуд: {deleted}\n"
+        f"❌ Хато: {failed}"
+    )
 
-# =========================================================
-# ADMIN CALLBACKS
-# =========================================================
 
-async def admin_callback(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
-):
+# =====================================================
+# ADMIN BUTTONS
+# =====================================================
+
+async def admin_buttons(update, context):
     query = update.callback_query
     await query.answer()
 
     if not is_admin(query.from_user.id):
         return
 
-    data = query.data
-
-    if data == "movie_add":
+    if query.data == "add":
         context.user_data["state"] = "full_video"
 
         await query.message.reply_text(
-            "🎬 Видеои пурраи киноро фиристед."
+            "📹 Видеои пурраи киноро ба ман фиристед."
         )
 
-    elif data == "movie_delete":
-        context.user_data["state"] = "delete_movie"
+    elif query.data == "delete":
+        context.user_data["state"] = "delete"
 
         await query.message.reply_text(
-            "🗑 Рақами киноеро, ки нест кардан мехоҳед, фиристед."
+            "Рамзи киноеро, ки нест кардан мехоҳед, фиристед."
         )
 
-    elif data == "post_add":
+    elif query.data == "post_add":
         context.user_data["state"] = "post_content"
 
         await query.message.reply_text(
             "📢 Матн, акс ё видеои постро фиристед.\n\n"
-            "Ин пост ба ҳамаи истифодабарандагони бот меравад."
+            "Пост ба ҳамаи истифодабарандагони бот фиристода мешавад."
         )
 
-    elif data == "post_delete":
-        context.user_data["state"] = "delete_post"
+    elif query.data == "post_delete":
+        context.user_data["state"] = "post_delete"
+
+        if not db["posts"]:
+            await query.message.reply_text(
+                "❌ Ҳоло пост мавҷуд нест."
+            )
+            return
+
+        post_list = "\n".join(
+            f"📢 Пост #{post_id} — {post.get('status', 'unknown')}"
+            for post_id, post in db["posts"].items()
+        )
 
         await query.message.reply_text(
-            "Рақами постро барои нест кардан фиристед."
+            "Рақами постро барои нест кардан фиристед:\n\n"
+            + post_list
         )
 
-    elif data == "stats":
+    elif query.data == "stats":
         await query.message.reply_text(
-            get_stats()
+            "📊 ОМОРИ БОТ\n\n"
+            f"👥 Истифодабарандагон: {len(db['users'])}\n"
+            f"🎬 Киноҳо: {len(db['movies'])}\n"
+            f"🔎 Дархостҳо: {db['requests']}\n"
+            f"📥 Дархостҳои канал: {len(db['request_users'])}\n"
+            f"📢 Постҳо: {len(db['posts'])}"
         )
 
 
-# =========================================================
+# =====================================================
 # ADMIN VIDEO
-# =========================================================
+# =====================================================
 
-async def admin_video(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
-):
+async def admin_video(update, context):
     if not is_admin(update.effective_user.id):
         return
 
     state = context.user_data.get("state")
-    video = update.message.video
+
+    if state == "post_content":
+        await create_post(
+            update,
+            context,
+            "video",
+            file_id=update.message.video.file_id,
+            text=update.message.caption or ""
+        )
+        return
 
     if state == "full_video":
-
         try:
             forwarded = await context.bot.forward_message(
                 chat_id=STORAGE_CHANNEL,
                 from_chat_id=update.effective_chat.id,
-                message_id=update.message.message_id,
+                message_id=update.message.message_id
             )
 
-            if forwarded.video:
-                file_id = forwarded.video.file_id
-            else:
-                file_id = video.file_id
+            video = forwarded.video
 
-        except Exception:
-            logger.exception("Video forwarding failed")
-            file_id = video.file_id
+            if not video:
+                await update.message.reply_text(
+                    "❌ Видеоро ҳамчун видео фиристед."
+                )
+                return
 
-        context.user_data["pending_file_id"] = file_id
-        context.user_data["state"] = "title"
+            context.user_data["pending_file_id"] = video.file_id
+            context.user_data["state"] = "title"
 
-        await update.message.reply_text(
-            "✅ Видео қабул шуд.\n\n"
-            "Акнун номи киноро фиристед."
-        )
+            await update.message.reply_text(
+                "✅ Видео дар канали хусусӣ нигоҳ дошта шуд.\n"
+                "Акнун номи киноро нависед."
+            )
+
+        except Exception as error:
+            print("Storage error:", error)
+
+            await update.message.reply_text(
+                "❌ Видео ба канали хусусӣ фиристода нашуд. "
+                "Иҷозати администраторро санҷед."
+            )
 
     elif state == "preview":
-
-        context.user_data["preview_type"] = "video"
-        context.user_data["preview_file_id"] = video.file_id
+        context.user_data["preview"] = {
+            "type": "video",
+            "file_id": update.message.video.file_id
+        }
 
         await publish_movie(update, context)
 
-    elif state == "post_content":
 
-        await save_post_content(
-            update,
-            context,
-            "video",
-            file_id=video.file_id,
-            text=video.caption or "",
-        )
-
-
-# =========================================================
+# =====================================================
 # ADMIN PHOTO
-# =========================================================
+# =====================================================
 
-async def admin_photo(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
-):
+async def admin_photo(update, context):
     if not is_admin(update.effective_user.id):
         return
 
     state = context.user_data.get("state")
-    photo = update.message.photo[-1]
 
-    if state == "preview":
-
-        context.user_data["preview_type"] = "photo"
-        context.user_data["preview_file_id"] = photo.file_id
-
-        await publish_movie(update, context)
-
-    elif state == "post_content":
-
-        await save_post_content(
+    if state == "post_content":
+        await create_post(
             update,
             context,
             "photo",
-            file_id=photo.file_id,
-            text=update.message.caption or "",
+            file_id=update.message.photo[-1].file_id,
+            text=update.message.caption or ""
         )
+        return
+
+    if state != "preview":
+        return
+
+    context.user_data["preview"] = {
+        "type": "photo",
+        "file_id": update.message.photo[-1].file_id
+    }
+
+    await publish_movie(update, context)
 
 
-# =========================================================
+# =====================================================
 # ADMIN TEXT
-# =========================================================
+# =====================================================
 
-async def admin_text(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
-):
+async def admin_text(update, context):
     if not is_admin(update.effective_user.id):
         return
 
     state = context.user_data.get("state")
-    text = update.message.text.strip()
+    value = update.message.text.strip()
 
-    if state == "title":
-
-        context.user_data["pending_title"] = text
-        context.user_data["state"] = "description"
-
-        await update.message.reply_text(
-            "📝 Тавсифи киноро фиристед.\n"
-            "Агар тавсиф лозим набошад, нуқта (.) фиристед."
-        )
-
-    elif state == "description":
-
-        context.user_data["pending_description"] = (
-            "" if text == "." else text
-        )
-
-        context.user_data["state"] = "preview"
-
-        await update.message.reply_text(
-            "🖼 Акнун акси муқова ё видеои кӯтоҳи пешнамоишро фиристед.\n\n"
-            "Агар пешнамоиш лозим набошад, /publish нависед."
-        )
-
-    elif state == "delete_movie":
-
-        code = text
-
-        if code not in db["movies"]:
-            await update.message.reply_text(
-                "❌ Ин рақами кино вуҷуд надорад."
-            )
-            return
-
-        movie = db["movies"][code]
-
-        try:
-            message_id = movie.get("channel_message_id")
-
-            if message_id:
-                await context.bot.delete_message(
-                    chat_id=MAIN_CHANNEL,
-                    message_id=message_id,
-                )
-
-        except Exception:
-            logger.exception("Movie channel message deletion failed")
-
-        del db["movies"][code]
-
-        await save_database(backup=True)
-
-        context.user_data.clear()
-
-        await update.message.reply_text(
-            f"✅ Кинои #{code} нест карда шуд."
-        )
-
-    elif state == "delete_post":
-
-        await delete_post_by_id(
-            update,
-            context,
-            text,
-        )
-
-    elif state == "post_content":
-
-        await save_post_content(
+    if state == "post_content":
+        await create_post(
             update,
             context,
             "text",
-            text=text,
+            text=value
         )
 
+    elif state == "post_delete":
+        await delete_post(
+            update,
+            context,
+            value
+        )
 
-# =========================================================
+    elif state == "title":
+        context.user_data["title"] = value
+        context.user_data["state"] = "description"
+
+        await update.message.reply_text(
+            "📝 Маълумоти кӯтоҳ дар бораи кино нависед."
+        )
+
+    elif state == "description":
+        context.user_data["description"] = value
+        context.user_data["state"] = "preview"
+
+        await update.message.reply_text(
+            "🖼 Акнун сурат ё трейлери кӯтоҳ фиристед.\n"
+            "Агар пешнамоиш лозим набошад, /publish нависед."
+        )
+
+    elif state == "delete":
+        code = value
+
+        if code in db["movies"]:
+            del db["movies"][code]
+            await save_database()
+
+            await update.message.reply_text(
+                f"✅ Кинои {code} нест карда шуд."
+            )
+        else:
+            await update.message.reply_text(
+                "❌ Ин рамз ёфт нашуд."
+            )
+
+        context.user_data.clear()
+
+
+# =====================================================
 # PUBLISH MOVIE
-# =========================================================
+# =====================================================
 
-async def publish_movie(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
-):
-    file_id = context.user_data.get("pending_file_id")
-    title = context.user_data.get("pending_title")
-    description = context.user_data.get(
-        "pending_description",
-        "",
-    )
+async def publish_movie(update, context):
+    user_data = context.user_data
 
-    if not file_id or not title:
+    file_id = user_data.get("pending_file_id")
+    title = user_data.get("title")
+    description = user_data.get("description")
+
+    if not file_id or not title or not description:
         await update.effective_message.reply_text(
-            "❌ Маълумоти кино пурра нест."
+            "❌ Маълумот пурра нест."
         )
         return
 
-    numbers = []
-
-    for key in db["movies"]:
-        try:
-            numbers.append(int(key))
-        except Exception:
-            pass
+    numbers = [
+        int(x)
+        for x in db["movies"]
+        if str(x).isdigit()
+    ]
 
     code = str(max(numbers, default=100) + 1)
 
     bot_info = await context.bot.get_me()
-    watch_link = f"https://t.me/{bot_info.username}?start={code}"
+    watch_url = f"https://t.me/{bot_info.username}?start={code}"
+
+    keyboard = InlineKeyboardMarkup([[
+        InlineKeyboardButton(
+            "🎬 Тамошо",
+            url=watch_url
+        )
+    ]])
 
     caption = (
         f"🎬 {title}\n\n"
-        f"{description}"
-    ).strip()
-
-    keyboard = InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton(
-                "▶️ ТАМОШОИ КИНО",
-                url=watch_link,
-            )
-        ]
-    ])
-
-    preview_type = context.user_data.get("preview_type")
-    preview_file_id = context.user_data.get(
-        "preview_file_id"
+        f"{description}\n\n"
+        f"🔢 Рамзи кино: {code}"
     )
 
+    preview = user_data.get("preview")
+
     try:
-        if preview_type == "photo" and preview_file_id:
-            posted = await context.bot.send_photo(
-                chat_id=MAIN_CHANNEL,
-                photo=preview_file_id,
+        if preview and preview["type"] == "photo":
+            await context.bot.send_photo(
+                MAIN_CHANNEL,
+                photo=preview["file_id"],
                 caption=caption,
-                reply_markup=keyboard,
+                reply_markup=keyboard
             )
 
-        elif preview_type == "video" and preview_file_id:
-            posted = await context.bot.send_video(
-                chat_id=MAIN_CHANNEL,
-                video=preview_file_id,
+        elif preview and preview["type"] == "video":
+            await context.bot.send_video(
+                MAIN_CHANNEL,
+                video=preview["file_id"],
                 caption=caption,
-                reply_markup=keyboard,
+                reply_markup=keyboard
             )
 
         else:
-            posted = await context.bot.send_message(
-                chat_id=MAIN_CHANNEL,
+            await context.bot.send_message(
+                MAIN_CHANNEL,
                 text=caption,
-                reply_markup=keyboard,
+                reply_markup=keyboard
             )
 
-    except Exception:
-        logger.exception("Movie publishing failed")
+        db["movies"][code] = {
+            "file_id": file_id,
+            "title": title,
+            "description": description
+        }
+
+        await save_database()
 
         await update.effective_message.reply_text(
-            "❌ Кино ба канал фиристода нашуд. "
-            "Ҳуқуқи ботро дар канал санҷед."
+            f"✅ Кино нашр шуд!\n"
+            f"🎬 {title}\n"
+            f"🔢 Рамз: {code}",
+            reply_markup=admin_keyboard()
         )
-        return
 
-    db["movies"][code] = {
-        "file_id": file_id,
-        "title": title,
-        "description": description,
-        "channel_message_id": posted.message_id,
-        "created_at": datetime.now(
-            DUSHANBE_TZ
-        ).isoformat(),
-    }
+    except Exception as error:
+        print("Publish error:", error)
 
-    await save_database(backup=True)
+        await update.effective_message.reply_text(
+            "❌ Нашри кино иҷро нашуд. "
+            "Иҷозати администраторро санҷед."
+        )
 
     context.user_data.clear()
 
-    await update.effective_message.reply_text(
-        "✅ Кино бомуваффақият илова шуд!\n\n"
-        f"🎬 Ном: {title}\n"
-        f"🔢 Рақам: {code}\n\n"
-        f"🔗 Пайванд: {watch_link}",
-    )
 
-
-# =========================================================
+# =====================================================
 # COMMANDS
-# =========================================================
+# =====================================================
 
-async def publish_command(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
-):
+async def publish_command(update, context):
     if not is_admin(update.effective_user.id):
         return
 
     if context.user_data.get("state") != "preview":
-        await update.message.reply_text(
-            "❌ Аввал видеои кино, ном ва тавсифро ворид кунед."
-        )
         return
 
     await publish_movie(update, context)
 
 
-async def admin_command(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
-):
+async def admin_command(update, context):
     if not is_admin(update.effective_user.id):
         return
 
+    context.user_data.clear()
+
     await update.message.reply_text(
-        "👨‍💻 Панели идоракунии Kino Bot",
-        reply_markup=admin_keyboard(),
+        "👑 Панели админ",
+        reply_markup=admin_keyboard()
     )
 
 
-async def cancel_command(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE,
-):
+async def cancel_command(update, context):
     if not is_admin(update.effective_user.id):
         return
 
@@ -1221,133 +951,73 @@ async def cancel_command(
     )
 
 
-# =========================================================
-# STARTUP / SHUTDOWN
-# =========================================================
+# =====================================================
+# STARTUP
+# =====================================================
 
-async def post_init(application: Application):
-    logger.info("Kino Bot starting...")
-
-    logger.info(
-        "Movies: %s | Users: %s | Requests: %s",
-        len(db["movies"]),
-        len(db["users"]),
-        len(db["request_users"]),
-    )
-
-    # Захираи база ҳангоми оғоз
-    await save_database(backup=True)
-
-    # Backup-и автоматӣ
-    application.bot_data["backup_task"] = asyncio.create_task(
-        periodic_backup()
-    )
-
-    logger.info("Automatic database backup started")
+async def post_init(app):
+    print("KINO BOT STARTED")
+    print("Movies loaded:", len(db["movies"]))
+    print("Users loaded:", len(db["users"]))
+    print("Posts loaded:", len(db["posts"]))
+    print("Join requests:", len(db["request_users"]))
 
 
-async def post_shutdown(application: Application):
-    logger.info("Kino Bot shutting down...")
-
-    task = application.bot_data.get("backup_task")
-
-    if task:
-        task.cancel()
-
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
-
-    # Захираи охирин ҳангоми қатъи муқаррарӣ
-    await save_database(backup=True)
-
-    logger.info("Final database backup finished")
-
-
-# =========================================================
+# =====================================================
 # MAIN
-# =========================================================
+# =====================================================
 
 def main():
     if not TOKEN:
-        raise RuntimeError(
-            "BOT_TOKEN is missing. Add it to GitHub Secrets."
-        )
+        raise RuntimeError("BOT_TOKEN ёфт нашуд!")
 
-    application = (
+    app = (
         Application.builder()
         .token(TOKEN)
         .post_init(post_init)
-        .post_shutdown(post_shutdown)
         .build()
     )
 
-    # Commands
-    application.add_handler(
-        CommandHandler("start", start)
-    )
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("admin", admin_command))
+    app.add_handler(CommandHandler("publish", publish_command))
+    app.add_handler(CommandHandler("cancel", cancel_command))
 
-    application.add_handler(
-        CommandHandler("admin", admin_command)
-    )
-
-    application.add_handler(
-        CommandHandler("publish", publish_command)
-    )
-
-    application.add_handler(
-        CommandHandler("cancel", cancel_command)
-    )
-
-    # Join requests
-    application.add_handler(
+    app.add_handler(
         ChatJoinRequestHandler(join_request_handler)
     )
 
-    # Subscription button
-    application.add_handler(
+    app.add_handler(
         CallbackQueryHandler(
             check_button,
-            pattern="^check$",
+            pattern="^check$"
         )
     )
 
-    # Admin buttons
-    application.add_handler(
+    app.add_handler(
         CallbackQueryHandler(
-            admin_callback,
-            pattern="^(movie_add|movie_delete|post_add|post_delete|stats)$",
+            admin_buttons,
+            pattern="^(add|delete|stats|post_add|post_delete)$"
         )
     )
 
-    # Admin media and text
-    application.add_handler(
-        MessageHandler(
-            filters.VIDEO,
-            admin_video,
-        )
+    app.add_handler(
+        MessageHandler(filters.VIDEO, admin_video)
     )
 
-    application.add_handler(
-        MessageHandler(
-            filters.PHOTO,
-            admin_photo,
-        )
+    app.add_handler(
+        MessageHandler(filters.PHOTO, admin_photo)
     )
 
-    application.add_handler(
+    app.add_handler(
         MessageHandler(
             filters.TEXT & ~filters.COMMAND,
-            admin_text,
+            admin_text
         )
     )
 
-    logger.info("Kino Bot is running")
-
-    application.run_polling(
-        allowed_updates=Update.ALL_TYPES,
-        drop_pending_updates=False,
+    app.run_polling(
+        allowed_updates=Update.ALL_TYPES
     )
 
 
