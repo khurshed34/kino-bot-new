@@ -730,7 +730,15 @@
       "sent_count": 68,
       "failed_count": 9,
       "published_at": "2026-12-06T19:31:19.108695+05:00"
+    },
+    "3": {
+      "type": "text",
+      "file_id": null,
+      "text": "Бародар як Бори дигар кушиш Кун لتان رهمان",
+      "sent_messages": [],
+      "sent_user_ids": [],
+      "status": "created"
     }
   },
-  "next_post_id": 3
+  "next_post_id": 4
 }
