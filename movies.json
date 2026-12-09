@@ -735,8 +735,60 @@
       "type": "text",
       "file_id": null,
       "text": "Бародар як Бори дигар кушиш Кун لتان رهمان",
-      "sent_messages": [],
-      "sent_user_ids": [],
+      "sent_messages": [
+        {
+          "user_id": 8504907781,
+          "message_id": 2520
+        },
+        {
+          "user_id": 8526514187,
+          "message_id": 2521
+        },
+        {
+          "user_id": 7276220958,
+          "message_id": 2522
+        },
+        {
+          "user_id": 6679483425,
+          "message_id": 2523
+        },
+        {
+          "user_id": 981762619,
+          "message_id": 2524
+        },
+        {
+          "user_id": 6873032259,
+          "message_id": 2525
+        },
+        {
+          "user_id": 8077812808,
+          "message_id": 2526
+        },
+        {
+          "user_id": 8403558998,
+          "message_id": 2527
+        },
+        {
+          "user_id": 1823609432,
+          "message_id": 2528
+        },
+        {
+          "user_id": 9032035419,
+          "message_id": 2529
+        }
+      ],
+      "sent_user_ids": [
+        8504907781,
+        8526514187,
+        7276220958,
+        6679483425,
+        981762619,
+        6873032259,
+        8077812808,
+        8403558998,
+        1823609432,
+        9032035419
+      ],
       "status": "publishing"
     }
   },
