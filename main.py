@@ -1,3 +1,4 @@
+
 import os
 import json
 import base64
@@ -86,7 +87,6 @@ def load_db():
             data.setdefault("request_users", [])
             data.setdefault("posts", {})
             data.setdefault("next_post_id", 1)
-
             return data
 
     except Exception as error:
@@ -200,36 +200,11 @@ def is_admin(user_id):
 
 def admin_keyboard():
     return InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton(
-                "➕ Иловаи кино",
-                callback_data="add"
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                "🗑 Нест кардани кино",
-                callback_data="delete"
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                "📢 Иловаи пост",
-                callback_data="post_add"
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                "🗑 Нест кардани пост",
-                callback_data="post_delete"
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                "📊 Омори бот",
-                callback_data="stats"
-            )
-        ]
+        [InlineKeyboardButton("➕ Иловаи кино", callback_data="add")],
+        [InlineKeyboardButton("🗑 Нест кардани кино", callback_data="delete")],
+        [InlineKeyboardButton("📢 Иловаи пост", callback_data="post_add")],
+        [InlineKeyboardButton("🗑 Нест кардани пост", callback_data="post_delete")],
+        [InlineKeyboardButton("📊 Омори бот", callback_data="stats")]
     ])
 
 
@@ -243,8 +218,8 @@ async def check_subscription(user_id, context):
     for channel in REQUIRED_CHANNELS:
         try:
             member = await context.bot.get_chat_member(
-                channel["id"],
-                user_id
+                chat_id=channel["id"],
+                user_id=user_id
             )
 
             if member.status in (
@@ -260,14 +235,30 @@ async def check_subscription(user_id, context):
             ):
                 continue
 
-            missing.append(channel)
-
         except Exception as error:
             logger.warning(
-                "Subscription check error: %s",
+                "Subscription check error for %s: %s",
+                channel["id"],
                 error
             )
-            missing.append(channel)
+
+        # Санҷиши дархости канали хусусӣ
+        if channel["id"] == REQUEST_CHANNEL:
+            pending = db.get(
+                "pending_requests", {}
+            ).get(str(user_id), {})
+
+            if (
+                pending.get("status") == "pending"
+                and pending.get("chat_id") == REQUEST_CHANNEL
+            ):
+                logger.info(
+                    "Pending request found for user %s",
+                    user_id
+                )
+                continue
+
+        missing.append(channel)
 
     return missing
 
@@ -297,10 +288,7 @@ def sub_keyboard(missing):
 # JOIN REQUESTS
 # =====================================================
 
-async def join_request_handler(
-    update: Update,
-    context: ContextTypes.DEFAULT_TYPE
-):
+async def join_request_handler(update, context):
     request = update.chat_join_request
 
     if not request:
@@ -331,10 +319,7 @@ async def join_request_handler(
         )
 
     except Exception as error:
-        logger.warning(
-            "Admin notification error: %s",
-            error
-        )
+        logger.warning("Admin notification error: %s", error)
 
 
 # =====================================================
@@ -374,7 +359,7 @@ async def send_movie(chat_id, context, code):
 # START
 # =====================================================
 
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def start(update, context):
     user = update.effective_user
     user_id = user.id
 
@@ -400,10 +385,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     code = context.args[0]
     context.user_data["movie_code"] = code
 
-    missing = await check_subscription(
-        user_id,
-        context
-    )
+    missing = await check_subscription(user_id, context)
 
     if missing:
         await update.message.reply_text(
@@ -426,9 +408,7 @@ async def check_button(update, context):
     code = context.user_data.get("movie_code")
 
     if not code:
-        await query.message.reply_text(
-            "Рамзи кино ёфт нашуд."
-        )
+        await query.message.reply_text("Рамзи кино ёфт нашуд.")
         return
 
     missing = await check_subscription(
@@ -537,7 +517,6 @@ async def broadcast_post(bot, post_id):
 
         except Exception as error:
             failed += 1
-
             logger.warning(
                 "Post sending error for %s: %s",
                 user_id,
@@ -553,13 +532,7 @@ async def broadcast_post(bot, post_id):
     return sent, failed
 
 
-async def create_post(
-    update,
-    context,
-    post_type,
-    file_id=None,
-    text=""
-):
+async def create_post(update, context, post_type, file_id=None, text=""):
     post_id = create_post_id()
 
     db["posts"][post_id] = {
@@ -610,18 +583,13 @@ async def delete_post(update, context, post_id):
                 chat_id=item["user_id"],
                 message_id=item["message_id"]
             )
-
             deleted += 1
 
         except Exception as error:
             failed += 1
-            logger.warning(
-                "Delete post error: %s",
-                error
-            )
+            logger.warning("Delete post error: %s", error)
 
     del db["posts"][str(post_id)]
-
     await save_database()
 
     context.user_data.clear()
@@ -646,21 +614,18 @@ async def admin_buttons(update, context):
 
     if query.data == "add":
         context.user_data["state"] = "full_video"
-
         await query.message.reply_text(
             "📹 Видеои пурраи киноро ба ман фиристед."
         )
 
     elif query.data == "delete":
         context.user_data["state"] = "delete"
-
         await query.message.reply_text(
             "Рамзи киноеро, ки нест кардан мехоҳед, фиристед."
         )
 
     elif query.data == "post_add":
         context.user_data["state"] = "post_content"
-
         await query.message.reply_text(
             "📢 Матн, акс ё видеои постро фиристед.\n\n"
             "Пост ба ҳамаи истифодабарандагони бот фиристода мешавад."
@@ -670,9 +635,7 @@ async def admin_buttons(update, context):
         context.user_data["state"] = "post_delete"
 
         if not db["posts"]:
-            await query.message.reply_text(
-                "❌ Ҳоло пост мавҷуд нест."
-            )
+            await query.message.reply_text("❌ Ҳоло пост мавҷуд нест.")
             return
 
         post_list = "\n".join(
@@ -742,7 +705,6 @@ async def admin_video(update, context):
 
         except Exception as error:
             logger.error("Storage error: %r", error)
-
             await update.message.reply_text(
                 f"❌ Хатои фиристодани видео:\n{error}"
             )
@@ -752,7 +714,6 @@ async def admin_video(update, context):
             "type": "video",
             "file_id": update.message.video.file_id
         }
-
         await publish_movie(update, context)
 
 
@@ -807,16 +768,11 @@ async def admin_text(update, context):
         )
 
     elif state == "post_delete":
-        await delete_post(
-            update,
-            context,
-            value
-        )
+        await delete_post(update, context, value)
 
     elif state == "title":
         context.user_data["title"] = value
         context.user_data["state"] = "description"
-
         await update.message.reply_text(
             "📝 Маълумоти кӯтоҳ дар бораи кино нависед."
         )
@@ -824,7 +780,6 @@ async def admin_text(update, context):
     elif state == "description":
         context.user_data["description"] = value
         context.user_data["state"] = "preview"
-
         await update.message.reply_text(
             "🖼 Акнун сурат ё трейлери кӯтоҳ фиристед.\n"
             "Агар пешнамоиш лозим набошад, /publish нависед."
@@ -836,11 +791,9 @@ async def admin_text(update, context):
         if code in db["movies"]:
             del db["movies"][code]
             await save_database()
-
             await update.message.reply_text(
                 f"✅ Кинои {code} нест карда шуд."
             )
-
         else:
             await update.message.reply_text(
                 "❌ Ин рамз ёфт нашуд."
@@ -875,15 +828,10 @@ async def publish_movie(update, context):
     code = str(max(numbers, default=100) + 1)
 
     bot_info = await context.bot.get_me()
-    watch_url = (
-        f"https://t.me/{bot_info.username}?start={code}"
-    )
+    watch_url = f"https://t.me/{bot_info.username}?start={code}"
 
     keyboard = InlineKeyboardMarkup([[
-        InlineKeyboardButton(
-            "🎬 Тамошо",
-            url=watch_url
-        )
+        InlineKeyboardButton("🎬 Тамошо", url=watch_url)
     ]])
 
     caption = (
@@ -935,7 +883,6 @@ async def publish_movie(update, context):
 
     except Exception as error:
         logger.error("Publish error: %s", error)
-
         await update.effective_message.reply_text(
             f"❌ Нашри кино иҷро нашуд:\n{error}"
         )
@@ -962,7 +909,6 @@ async def admin_command(update, context):
         return
 
     context.user_data.clear()
-
     await update.message.reply_text(
         "👑 Панели админ",
         reply_markup=admin_keyboard()
@@ -974,7 +920,6 @@ async def cancel_command(update, context):
         return
 
     context.user_data.clear()
-
     await update.message.reply_text(
         "❌ Амалиёт бекор карда шуд."
     )
@@ -1030,13 +975,8 @@ def main():
         )
     )
 
-    app.add_handler(
-        MessageHandler(filters.VIDEO, admin_video)
-    )
-
-    app.add_handler(
-        MessageHandler(filters.PHOTO, admin_photo)
-    )
+    app.add_handler(MessageHandler(filters.VIDEO, admin_video))
+    app.add_handler(MessageHandler(filters.PHOTO, admin_photo))
 
     app.add_handler(
         MessageHandler(
