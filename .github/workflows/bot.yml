@@ -3,11 +3,9 @@ name: Kino Bot
 on:
   workflow_dispatch:
 
-  schedule:
-    - cron: "0 */5 * * *"
-
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: kino-bot
@@ -16,7 +14,7 @@ concurrency:
 jobs:
   run-bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 290
+    timeout-minutes: 350
 
     steps:
       - name: Get repository
@@ -35,18 +33,45 @@ jobs:
           pip install -r requirements.txt
 
       - name: Start bot
+        id: bot
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REF_NAME: ${{ github.ref_name }}
-        run: python -u main.py
+        run: |
+          set +e
+          timeout --signal=INT --kill-after=30s 4h45m python -u main.py
+          STATUS=$?
+
+          if [ "$STATUS" -eq 0 ] || [ "$STATUS" -eq 124 ] || [ "$STATUS" -eq 130 ] || [ "$STATUS" -eq 143 ]; then
+            echo "restart=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Bot stopped with error: $STATUS"
+          exit "$STATUS"
 
       - name: Save database to GitHub
         if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add movies.json
-          git diff --cached --quiet || git commit -m "Save Kino Bot database"
-          git push
+
+          if ! git diff --cached --quiet; then
+            git commit -m "Save Kino Bot database"
+            git push
+          fi
+
+      - name: Start next run automatically
+        if: steps.bot.outputs.restart == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          gh workflow run bot.yml \
+            --repo "$REPOSITORY" \
+            --ref "$BRANCH"
