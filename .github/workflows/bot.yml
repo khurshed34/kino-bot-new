@@ -8,10 +8,11 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: kino-bot
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   run-bot:
@@ -21,6 +22,8 @@ jobs:
     steps:
       - name: Get repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: true
 
       - name: Set up Python
         uses: actions/setup-python@v5
