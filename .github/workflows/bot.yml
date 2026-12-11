@@ -45,8 +45,15 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REF_NAME: ${{ github.ref_name }}
         run: |
-          timeout 4h45m python -u main.py
-        continue-on-error: true
+          set +e
+          timeout 17100s python -u main.py
+          STATUS=$?
+
+          if [ "$STATUS" -eq 124 ]; then
+            echo "Bot session finished normally."
+          elif [ "$STATUS" -ne 0 ]; then
+            exit "$STATUS"
+          fi
 
       - name: Save database to GitHub
         if: always()
