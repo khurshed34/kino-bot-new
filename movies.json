@@ -1361,8 +1361,60 @@
       "type": "text",
       "file_id": null,
       "text": "🔈‼️ДАР КАНАЛ ОБУНА ШАВЕД САНЧИШ ПАХЩ  КИНО МЕТА✅",
-      "sent_messages": [],
-      "sent_user_ids": [],
+      "sent_messages": [
+        {
+          "user_id": 8504907781,
+          "message_id": 3316
+        },
+        {
+          "user_id": 8526514187,
+          "message_id": 3317
+        },
+        {
+          "user_id": 7276220958,
+          "message_id": 3318
+        },
+        {
+          "user_id": 6679483425,
+          "message_id": 3319
+        },
+        {
+          "user_id": 981762619,
+          "message_id": 3320
+        },
+        {
+          "user_id": 6873032259,
+          "message_id": 3321
+        },
+        {
+          "user_id": 8077812808,
+          "message_id": 3322
+        },
+        {
+          "user_id": 8403558998,
+          "message_id": 3323
+        },
+        {
+          "user_id": 1823609432,
+          "message_id": 3324
+        },
+        {
+          "user_id": 9032035419,
+          "message_id": 3325
+        }
+      ],
+      "sent_user_ids": [
+        8504907781,
+        8526514187,
+        7276220958,
+        6679483425,
+        981762619,
+        6873032259,
+        8077812808,
+        8403558998,
+        1823609432,
+        9032035419
+      ],
       "status": "publishing"
     }
   },
