@@ -92,6 +92,18 @@
       "file_id": "BAACAgQAAxkBAAIKrmscPstgKVhnOMBvez23vsb7Y8qeAAKlIQACishhUCvyeK3udy0UPQQ",
       "title": "Хусури ман",
       "description": "🎥 хусури ман кисми 39 📺 - качество оригинал 4К. Официально!"
+    },
+    "120": {
+      "file_id": "BAACAgQAAxkBAAIL_2seMzbc2LEUT0e5AAE6kso89V5MwwACTwoAAq9DOFLeuK3qVkPeJj0E",
+      "title": "Game.Of.Thrones.",
+      "description": "Кисми 1",
+      "poster_file_id": "AgACAgIAAxkBAAIMKmseRxy2l8wc3CJmELkYGQJ4vCglAAKqImsbPHzwSEVV0RfnrbQ4AQADAgADeQADPQQ"
+    },
+    "121": {
+      "file_id": "BAACAgQAAxkBAAIMEmseNB9fS5s9Ig5qGjKtdNedQrxuAAKECgACnj85UjcjkqcsI6WIPQQ",
+      "title": "Game.Of.Thrones",
+      "description": "Кисми 2",
+      "poster_file_id": "AgACAgIAAxkBAAIMM2seR23cIe6dTSZxN0ECGzX-W1a4AAKsImsbPHzwSIJ2tpai-Q57AQADAgADeQADPQQ"
     }
   },
   "users": [
@@ -1275,5 +1287,15 @@
       "description": "Шввдв",
       "episodes": {}
     }
-  }
+  },
+  "collections": {
+    "C101": {
+      "movies": [
+        "120",
+        "121"
+      ],
+      "count": 2
+    }
+  },
+  "next_collection_id": 102
 }
