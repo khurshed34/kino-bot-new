@@ -1,3 +1,4 @@
+
 import os
 import json
 import base64
@@ -9,8 +10,7 @@ import urllib.error
 from telegram import (
     Update,
     InlineKeyboardButton,
-    InlineKeyboardMarkup,
-    InputMediaPhoto
+    InlineKeyboardMarkup
 )
 
 from telegram.ext import (
@@ -417,10 +417,14 @@ async def show_collection(chat_id, context, code, page=0):
         )
         return
 
-    pages = (total + COLLECTION_PAGE_SIZE - 1) // COLLECTION_PAGE_SIZE
+    pages = (
+        total + COLLECTION_PAGE_SIZE - 1
+    ) // COLLECTION_PAGE_SIZE
+
     page = max(0, min(page, pages - 1))
 
     start_index = page * COLLECTION_PAGE_SIZE
+
     selected = movie_codes[
         start_index:start_index + COLLECTION_PAGE_SIZE
     ]
@@ -967,19 +971,24 @@ async def delete_post(update, context, post_id):
 # =====================================================
 
 async def begin_movie(update, context):
+    context.user_data.clear()
     context.user_data["state"] = "batch_video"
+    context.user_data["batch_movies"] = []
+    context.user_data.pop("batch_poster_file_id", None)
 
     await update.effective_message.reply_text(
-        "📹 Видеои пурраи кинои якумро фиристед."
+        "📹 Видеои кинои якумро фиристед."
     )
 
 
 async def save_batch_movie(update, context):
+    poster = context.user_data.get("batch_poster_file_id")
+
     item = {
         "file_id": context.user_data.get("pending_file_id"),
         "title": context.user_data.get("title"),
         "description": context.user_data.get("description"),
-        "poster_file_id": context.user_data.get("poster_file_id")
+        "poster_file_id": poster
     }
 
     if not all(item.values()):
@@ -994,7 +1003,6 @@ async def save_batch_movie(update, context):
     context.user_data.pop("pending_file_id", None)
     context.user_data.pop("title", None)
     context.user_data.pop("description", None)
-    context.user_data.pop("poster_file_id", None)
 
     context.user_data["state"] = "batch_wait"
 
@@ -1029,16 +1037,27 @@ async def save_batch_movie(update, context):
 
 
 async def publish_batch(update, context):
+    query = update.callback_query
+    await query.answer()
+
+    if not is_admin(query.from_user.id):
+        return
+
     batch = context.user_data.get("batch_movies", [])
 
     if not batch:
-        await update.effective_message.reply_text(
+        await query.message.reply_text(
             "❌ Ҳоло ягон кино илова нашудааст."
         )
         return
 
-    query = update.callback_query
-    await query.answer()
+    poster = context.user_data.get("batch_poster_file_id")
+
+    if not poster:
+        await query.message.reply_text(
+            "❌ Постери асосӣ ёфт нашуд."
+        )
+        return
 
     await query.message.reply_text(
         f"⏳ Нашри {len(batch)} кино оғоз шуд..."
@@ -1054,7 +1073,7 @@ async def publish_batch(update, context):
             "file_id": item["file_id"],
             "title": item["title"],
             "description": item["description"],
-            "poster_file_id": item["poster_file_id"]
+            "poster_file_id": poster
         }
 
         movie_codes.append(code)
@@ -1066,47 +1085,7 @@ async def publish_batch(update, context):
 
     await save_database()
 
-    # Постерҳоро ба албомҳои то 10 аксӣ мефиристад.
     try:
-        for start_index in range(0, len(batch), 10):
-            chunk = batch[start_index:start_index + 10]
-
-            if len(chunk) == 1:
-                item = chunk[0]
-
-                await context.bot.send_photo(
-                    chat_id=MAIN_CHANNEL,
-                    photo=item["poster_file_id"],
-                    caption=(
-                        f"🎬 {item['title']}\n\n"
-                        f"{item['description'][:700]}"
-                    )
-                )
-
-            else:
-                media = []
-
-                for index, item in enumerate(chunk):
-                    caption = None
-
-                    if index == 0:
-                        caption = (
-                            f"🎬 Киноҳои нав\n\n"
-                            f"📽 Дар ин албом: {len(chunk)} кино"
-                        )
-
-                    media.append(
-                        InputMediaPhoto(
-                            media=item["poster_file_id"],
-                            caption=caption
-                        )
-                    )
-
-                await context.bot.send_media_group(
-                    chat_id=MAIN_CHANNEL,
-                    media=media
-                )
-
         bot_info = await context.bot.get_me()
 
         watch_url = (
@@ -1117,20 +1096,29 @@ async def publish_batch(update, context):
         keyboard = InlineKeyboardMarkup([
             [
                 InlineKeyboardButton(
-                    "🎬 Тамошои киноҳо",
+                    "🎬 ТАМОШОИ КИНОҲО",
                     url=watch_url
                 )
             ]
         ])
 
-        await context.bot.send_message(
+        movie_list = "\n".join(
+            f"{i + 1}. 🎬 {item['title']}"
+            for i, item in enumerate(batch)
+        )
+
+        caption = (
+            "🍿 КИНОҲОИ НАВ\n\n"
+            f"{movie_list}\n\n"
+            f"📽 Ҳамагӣ: {len(batch)} кино\n\n"
+            "👇 Барои интихоб ва тамошои кино "
+            "тугмаи зерро пахш кунед."
+        )
+
+        await context.bot.send_photo(
             chat_id=MAIN_CHANNEL,
-            text=(
-                "🍿 КИНОҲОИ НАВ\n\n"
-                f"🎬 Шумораи киноҳо: {len(batch)}\n\n"
-                "Барои дидани рӯйхати киноҳо ва интихоб кардан "
-                "тугмаи зерро пахш кунед."
-            ),
+            photo=poster,
+            caption=caption[:1024],
             reply_markup=keyboard
         )
 
@@ -1140,18 +1128,21 @@ async def publish_batch(update, context):
         await query.message.reply_text(
             "❌ Ҳангоми нашри киноҳо хато шуд.\n\n"
             f"{error}\n\n"
-            "Маълумоти киноҳо дар база нигоҳ дошта шудааст."
+            "Киноҳо дар база нигоҳ дошта шуданд."
         )
+
         context.user_data.clear()
         return
+
+    total = len(batch)
 
     context.user_data.clear()
 
     await query.message.reply_text(
         "✅ ҲАМАИ КИНОҲО НАШР ШУДАНД!\n\n"
-        f"🎬 Шумораи киноҳо: {len(batch)}\n"
+        f"🎬 Шумораи киноҳо: {total}\n"
         f"🔢 Рамзи маҷмӯа: {collection_code}\n\n"
-        "📢 Пост дар канал нашр шуд.",
+        "📢 Дар канал як пост нашр шуд.",
         reply_markup=admin_keyboard()
     )
 
@@ -1194,8 +1185,6 @@ async def admin_buttons(update, context):
         return
 
     if query.data == "add":
-        context.user_data.clear()
-        context.user_data["batch_movies"] = []
         await begin_movie(update, context)
 
     elif query.data == "delete":
@@ -1322,8 +1311,12 @@ async def admin_photo(update, context):
         return
 
     if state == "batch_poster":
-        context.user_data["poster_file_id"] = (
+        context.user_data["batch_poster_file_id"] = (
             update.message.photo[-1].file_id
+        )
+
+        await update.message.reply_text(
+            "✅ Постери асосӣ қабул шуд!"
         )
 
         await save_batch_movie(update, context)
@@ -1361,11 +1354,15 @@ async def admin_text(update, context):
 
     elif state == "batch_description":
         context.user_data["description"] = value
-        context.user_data["state"] = "batch_poster"
 
-        await update.message.reply_text(
-            "🖼 Акнун постери кино (акс)-ро фиристед."
-        )
+        if not context.user_data.get("batch_poster_file_id"):
+            context.user_data["state"] = "batch_poster"
+
+            await update.message.reply_text(
+                "🖼 Акнун постери асосии ҳамаи киноҳоро фиристед."
+            )
+        else:
+            await save_batch_movie(update, context)
 
     elif state == "delete":
         code = value
