@@ -1259,7 +1259,12 @@
     "S101": {
       "title": "Game of thrones (2011-2019)",
       "description": "Бозии тахтҳо (Game of Thrones)\n\n🎬 Мавсим: 1\n🎞 Қисмат: 1\n📺 Сифат: 720p BluRay\n🎙 Забон: Дубляжи форсӣ\n🔐 Бе ҳазфи саҳнаҳо",
-      "episodes": {}
+      "episodes": {
+        "1": {
+          "file_id": "BAACAgQAAxkBAAIL_2seMzbc2LEUT0e5AAE6kso89V5MwwACTwoAAq9DOFLeuK3qVkPeJj0E",
+          "title": "Серияи 1"
+        }
+      }
     }
   }
 }
