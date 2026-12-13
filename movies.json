@@ -1356,9 +1356,17 @@
       "status": "published",
       "sent": 68,
       "failed": 17
+    },
+    "4": {
+      "type": "text",
+      "file_id": null,
+      "text": "🔈‼️ДАР КАНАЛ ОБУНА ШАВЕД САНЧИШ ПАХЩ  КИНО МЕТА✅",
+      "sent_messages": [],
+      "sent_user_ids": [],
+      "status": "created"
     }
   },
-  "next_post_id": 4,
+  "next_post_id": 5,
   "series": {
     "S101": {
       "title": "Game of thrones (2011-2019)",
