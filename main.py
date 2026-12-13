@@ -75,25 +75,9 @@ logger = logging.getLogger("KINO_BOT")
 # =====================================================
 
 def load_db():
-    try:
-        with open(DB_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
-
-        if isinstance(data, dict):
-            data.setdefault("movies", {})
-            data.setdefault("users", [])
-            data.setdefault("requests", 0)
-            data.setdefault("pending_requests", {})
-            data.setdefault("request_users", [])
-            data.setdefault("posts", {})
-            data.setdefault("next_post_id", 1)
-            return data
-
-    except Exception as error:
-        logger.warning("Database load error: %s", error)
-
-    return {
+    default = {
         "movies": {},
+        "series": {},
         "users": [],
         "requests": 0,
         "pending_requests": {},
@@ -101,6 +85,21 @@ def load_db():
         "posts": {},
         "next_post_id": 1
     }
+
+    try:
+        with open(DB_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        if isinstance(data, dict):
+            for key, value in default.items():
+                data.setdefault(key, value)
+
+            return data
+
+    except Exception as error:
+        logger.warning("Database load error: %s", error)
+
+    return default
 
 
 db = load_db()
@@ -200,11 +199,54 @@ def is_admin(user_id):
 
 def admin_keyboard():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("➕ Иловаи кино", callback_data="add")],
-        [InlineKeyboardButton("🗑 Нест кардани кино", callback_data="delete")],
-        [InlineKeyboardButton("📢 Иловаи пост", callback_data="post_add")],
-        [InlineKeyboardButton("🗑 Нест кардани пост", callback_data="post_delete")],
-        [InlineKeyboardButton("📊 Омори бот", callback_data="stats")]
+        [
+            InlineKeyboardButton(
+                "➕ Иловаи кино",
+                callback_data="add"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                "📺 Иловаи сериал",
+                callback_data="series_add"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                "➕ Иловаи серия",
+                callback_data="episode_add"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                "🗑 Нест кардани серия",
+                callback_data="episode_delete"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                "🗑 Нест кардани кино",
+                callback_data="delete"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                "📢 Иловаи пост",
+                callback_data="post_add"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                "🗑 Нест кардани пост",
+                callback_data="post_delete"
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                "📊 Омори бот",
+                callback_data="stats"
+            )
+        ]
     ])
 
 
@@ -242,7 +284,6 @@ async def check_subscription(user_id, context):
                 error
             )
 
-        # Санҷиши дархости канали хусусӣ
         if channel["id"] == REQUEST_CHANNEL:
             pending = db.get(
                 "pending_requests", {}
@@ -252,10 +293,6 @@ async def check_subscription(user_id, context):
                 pending.get("status") == "pending"
                 and pending.get("chat_id") == REQUEST_CHANNEL
             ):
-                logger.info(
-                    "Pending request found for user %s",
-                    user_id
-                )
                 continue
 
         missing.append(channel)
@@ -356,6 +393,137 @@ async def send_movie(chat_id, context, code):
 
 
 # =====================================================
+# SERIES
+# =====================================================
+
+def create_series_code():
+    numbers = []
+
+    for code in db["series"]:
+        value = str(code).upper()
+
+        if value.startswith("S") and value[1:].isdigit():
+            numbers.append(int(value[1:]))
+
+    return "S" + str(max(numbers, default=100) + 1)
+
+
+def series_keyboard(code, series):
+    buttons = []
+
+    episodes = series.get("episodes", {})
+
+    for episode_number in sorted(
+        episodes,
+        key=lambda x: int(x) if str(x).isdigit() else 0
+    ):
+        episode = episodes[episode_number]
+
+        buttons.append([
+            InlineKeyboardButton(
+                f"▶️ Серия {episode_number}",
+                callback_data=f"ep:{code}:{episode_number}"
+            )
+        ])
+
+    return InlineKeyboardMarkup(buttons)
+
+
+async def show_series(chat_id, context, code):
+    series = db["series"].get(str(code).upper())
+
+    if not series:
+        await context.bot.send_message(
+            chat_id,
+            "❌ Ин сериал ёфт нашуд."
+        )
+        return
+
+    episodes = series.get("episodes", {})
+
+    if not episodes:
+        await context.bot.send_message(
+            chat_id,
+            f"📺 {series['title']}\n\n"
+            "Ҳоло серияҳо илова нашудаанд."
+        )
+        return
+
+    description = series.get("description", "")
+
+    await context.bot.send_message(
+        chat_id,
+        f"📺 {series['title']}\n\n"
+        f"{description}\n\n"
+        f"🎞 Шумораи серияҳо: {len(episodes)}\n\n"
+        "👇 Серияи дилхоҳро интихоб кунед:",
+        reply_markup=series_keyboard(code, series)
+    )
+
+
+async def show_episode(update, context):
+    query = update.callback_query
+    await query.answer()
+
+    if not query.data.startswith("ep:"):
+        return
+
+    try:
+        _, code, number = query.data.split(":", 2)
+    except ValueError:
+        return
+
+    missing = await check_subscription(
+        query.from_user.id,
+        context
+    )
+
+    if missing:
+        await query.message.reply_text(
+            "❗ Барои тамошои серия ба каналҳо обуна шавед:",
+            reply_markup=sub_keyboard(missing)
+        )
+        return
+
+    series = db["series"].get(code.upper())
+
+    if not series:
+        await query.message.reply_text(
+            "❌ Сериал ёфт нашуд."
+        )
+        return
+
+    episode = series.get("episodes", {}).get(number)
+
+    if not episode:
+        await query.message.reply_text(
+            "❌ Ин серия ёфт нашуд."
+        )
+        return
+
+    try:
+        await context.bot.send_video(
+            chat_id=query.message.chat_id,
+            video=episode["file_id"],
+            caption=(
+                f"📺 {series['title']}\n"
+                f"🎞 Серия {number}\n"
+                f"🎬 {episode.get('title', '')}"
+            )
+        )
+
+        db["requests"] += 1
+        await save_database()
+
+    except Exception as error:
+        logger.error("Episode sending error: %s", error)
+
+        await query.message.reply_text(
+            "❌ Ҳангоми фиристодани серия хато шуд."
+        )
+
+
+# =====================================================
 # START
 # =====================================================
 
@@ -383,22 +551,30 @@ async def start(update, context):
         return
 
     code = context.args[0]
-    context.user_data["movie_code"] = code
 
     missing = await check_subscription(user_id, context)
 
     if missing:
+        context.user_data["movie_code"] = code
+
         await update.message.reply_text(
-            "❗ Барои гирифтани кино ба ҳамаи каналҳо обуна шавед:",
+            "❗ Барои гирифтани кино ё сериал ба ҳамаи каналҳо обуна шавед:",
             reply_markup=sub_keyboard(missing)
         )
         return
 
-    await send_movie(
-        update.effective_chat.id,
-        context,
-        code
-    )
+    if code.upper().startswith("S"):
+        await show_series(
+            update.effective_chat.id,
+            context,
+            code.upper()
+        )
+    else:
+        await send_movie(
+            update.effective_chat.id,
+            context,
+            code
+        )
 
 
 async def check_button(update, context):
@@ -408,7 +584,9 @@ async def check_button(update, context):
     code = context.user_data.get("movie_code")
 
     if not code:
-        await query.message.reply_text("Рамзи кино ёфт нашуд.")
+        await query.message.reply_text(
+            "❌ Рамзи кино ёфт нашуд."
+        )
         return
 
     missing = await check_subscription(
@@ -423,11 +601,18 @@ async def check_button(update, context):
         )
         return
 
-    await send_movie(
-        query.message.chat_id,
-        context,
-        code
-    )
+    if str(code).upper().startswith("S"):
+        await show_series(
+            query.message.chat_id,
+            context,
+            code.upper()
+        )
+    else:
+        await send_movie(
+            query.message.chat_id,
+            context,
+            code
+        )
 
 
 # =====================================================
@@ -613,30 +798,87 @@ async def admin_buttons(update, context):
         return
 
     if query.data == "add":
+        context.user_data.clear()
         context.user_data["state"] = "full_video"
+
         await query.message.reply_text(
             "📹 Видеои пурраи киноро ба ман фиристед."
         )
 
+    elif query.data == "series_add":
+        context.user_data.clear()
+        context.user_data["state"] = "series_title"
+
+        await query.message.reply_text(
+            "📺 Номи сериалро нависед."
+        )
+
+    elif query.data == "episode_add":
+        if not db["series"]:
+            await query.message.reply_text(
+                "❌ Ҳоло сериал вуҷуд надорад."
+            )
+            return
+
+        context.user_data.clear()
+        context.user_data["state"] = "episode_series"
+
+        series_list = "\n".join(
+            f"📺 {code} — {series['title']}"
+            for code, series in db["series"].items()
+        )
+
+        await query.message.reply_text(
+            "Рамзи сериале, ки ба он серия илова мекунед, нависед:\n\n"
+            + series_list
+        )
+
+    elif query.data == "episode_delete":
+        if not db["series"]:
+            await query.message.reply_text(
+                "❌ Ҳоло сериал вуҷуд надорад."
+            )
+            return
+
+        context.user_data.clear()
+        context.user_data["state"] = "episode_delete_series"
+
+        series_list = "\n".join(
+            f"📺 {code} — {series['title']}"
+            for code, series in db["series"].items()
+        )
+
+        await query.message.reply_text(
+            "Рамзи сериалро нависед:\n\n" + series_list
+        )
+
     elif query.data == "delete":
+        context.user_data.clear()
         context.user_data["state"] = "delete"
+
         await query.message.reply_text(
             "Рамзи киноеро, ки нест кардан мехоҳед, фиристед."
         )
 
     elif query.data == "post_add":
+        context.user_data.clear()
         context.user_data["state"] = "post_content"
+
         await query.message.reply_text(
             "📢 Матн, акс ё видеои постро фиристед.\n\n"
             "Пост ба ҳамаи истифодабарандагони бот фиристода мешавад."
         )
 
     elif query.data == "post_delete":
-        context.user_data["state"] = "post_delete"
+        context.user_data.clear()
 
         if not db["posts"]:
-            await query.message.reply_text("❌ Ҳоло пост мавҷуд нест.")
+            await query.message.reply_text(
+                "❌ Ҳоло пост мавҷуд нест."
+            )
             return
+
+        context.user_data["state"] = "post_delete"
 
         post_list = "\n".join(
             f"📢 Пост #{post_id} — {post.get('status', 'unknown')}"
@@ -653,6 +895,7 @@ async def admin_buttons(update, context):
             "📊 ОМОРИ БОТ\n\n"
             f"👥 Истифодабарандагон: {len(db['users'])}\n"
             f"🎬 Киноҳо: {len(db['movies'])}\n"
+            f"📺 Сериалҳо: {len(db['series'])}\n"
             f"🔎 Дархостҳо: {db['requests']}\n"
             f"📥 Дархостҳои канал: {len(db['request_users'])}\n"
             f"📢 Постҳо: {len(db['posts'])}"
@@ -676,6 +919,20 @@ async def admin_video(update, context):
             "video",
             file_id=update.message.video.file_id,
             text=update.message.caption or ""
+        )
+        return
+
+    if state == "episode_video":
+        context.user_data["episode_file_id"] = (
+            update.message.video.file_id
+        )
+
+        context.user_data["state"] = "episode_title"
+
+        await update.message.reply_text(
+            "✅ Видео қабул шуд.\n\n"
+            "Номи серияро нависед.\n"
+            "Масалан: Серияи 1"
         )
         return
 
@@ -705,6 +962,7 @@ async def admin_video(update, context):
 
         except Exception as error:
             logger.error("Storage error: %r", error)
+
             await update.message.reply_text(
                 f"❌ Хатои фиристодани видео:\n{error}"
             )
@@ -714,6 +972,7 @@ async def admin_video(update, context):
             "type": "video",
             "file_id": update.message.video.file_id
         }
+
         await publish_movie(update, context)
 
 
@@ -770,9 +1029,191 @@ async def admin_text(update, context):
     elif state == "post_delete":
         await delete_post(update, context, value)
 
+    elif state == "episode_series":
+        code = value.upper()
+
+        if code not in db["series"]:
+            await update.message.reply_text(
+                "❌ Ин рамзи сериал ёфт нашуд."
+            )
+            return
+
+        context.user_data["episode_series_code"] = code
+        context.user_data["state"] = "episode_video"
+
+        await update.message.reply_text(
+            f"📺 Сериал: {db['series'][code]['title']}\n\n"
+            "Акнун видеои серияро фиристед."
+        )
+
+    elif state == "episode_title":
+        code = context.user_data.get("episode_series_code")
+        file_id = context.user_data.get("episode_file_id")
+
+        if not code or not file_id:
+            await update.message.reply_text(
+                "❌ Маълумоти серия ёфт нашуд. Аз нав оғоз кунед."
+            )
+            context.user_data.clear()
+            return
+
+        series = db["series"].get(code)
+
+        if not series:
+            await update.message.reply_text(
+                "❌ Сериал ёфт нашуд."
+            )
+            context.user_data.clear()
+            return
+
+        episodes = series.setdefault("episodes", {})
+
+        numbers = [
+            int(x) for x in episodes
+            if str(x).isdigit()
+        ]
+
+        number = str(max(numbers, default=0) + 1)
+
+        episodes[number] = {
+            "file_id": file_id,
+            "title": value
+        }
+
+        await save_database()
+
+        context.user_data.clear()
+
+        await update.message.reply_text(
+            "✅ СЕРИЯ ИЛОВА ШУД!\n\n"
+            f"📺 Сериал: {series['title']}\n"
+            f"🎞 Серия: {number}\n"
+            f"📝 Ном: {value}\n\n"
+            "Маълумот дар база нигоҳ дошта шуд.",
+            reply_markup=admin_keyboard()
+        )
+
+    elif state == "episode_delete_series":
+        code = value.upper()
+
+        if code not in db["series"]:
+            await update.message.reply_text(
+                "❌ Сериал ёфт нашуд."
+            )
+            return
+
+        context.user_data["delete_series_code"] = code
+        context.user_data["state"] = "episode_delete_number"
+
+        episodes = db["series"][code].get("episodes", {})
+
+        if not episodes:
+            await update.message.reply_text(
+                "❌ Ин сериал ҳоло серия надорад."
+            )
+            context.user_data.clear()
+            return
+
+        episode_list = "\n".join(
+            f"🎞 Серия {number} — {episode.get('title', '')}"
+            for number, episode in episodes.items()
+        )
+
+        await update.message.reply_text(
+            "Рақами серияро барои нест кардан нависед:\n\n"
+            + episode_list
+        )
+
+    elif state == "episode_delete_number":
+        code = context.user_data.get("delete_series_code")
+
+        if (
+            code
+            and value in db["series"][code].get("episodes", {})
+        ):
+            del db["series"][code]["episodes"][value]
+
+            await save_database()
+            context.user_data.clear()
+
+            await update.message.reply_text(
+                f"✅ Серияи {value} нест карда шуд.",
+                reply_markup=admin_keyboard()
+            )
+        else:
+            await update.message.reply_text(
+                "❌ Ин серия ёфт нашуд."
+            )
+
+    elif state == "series_title":
+        context.user_data["series_title"] = value
+        context.user_data["state"] = "series_description"
+
+        await update.message.reply_text(
+            "📝 Маълумоти кӯтоҳ дар бораи сериал нависед."
+        )
+
+    elif state == "series_description":
+        title = context.user_data.get("series_title")
+        code = create_series_code()
+
+        bot_info = await context.bot.get_me()
+
+        watch_url = (
+            f"https://t.me/{bot_info.username}?start={code}"
+        )
+
+        keyboard = InlineKeyboardMarkup([[
+            InlineKeyboardButton(
+                "📺 Тамошои сериал",
+                url=watch_url
+            )
+        ]])
+
+        caption = (
+            f"📺 СЕРИАЛ: {title}\n\n"
+            f"{value}\n\n"
+            f"🔢 Рамзи сериал: {code}\n"
+            "🎞 Серияҳо мунтазам илова мешаванд."
+        )
+
+        try:
+            await context.bot.send_message(
+                chat_id=MAIN_CHANNEL,
+                text=caption,
+                reply_markup=keyboard
+            )
+
+            db["series"][code] = {
+                "title": title,
+                "description": value,
+                "episodes": {}
+            }
+
+            await save_database()
+
+            context.user_data.clear()
+
+            await update.message.reply_text(
+                "✅ СЕРИАЛ ИЛОВА ШУД!\n\n"
+                f"📺 Ном: {title}\n"
+                f"🔢 Рамз: {code}\n\n"
+                f"🔗 Пайванд:\n{watch_url}\n\n"
+                "Акнун аз менюи админ «Иловаи серия»-ро интихоб кунед.",
+                reply_markup=admin_keyboard()
+            )
+
+        except Exception as error:
+            logger.error("Series publish error: %s", error)
+
+            await update.message.reply_text(
+                f"❌ Нашри сериал иҷро нашуд:\n{error}"
+            )
+
     elif state == "title":
         context.user_data["title"] = value
         context.user_data["state"] = "description"
+
         await update.message.reply_text(
             "📝 Маълумоти кӯтоҳ дар бораи кино нависед."
         )
@@ -780,6 +1221,7 @@ async def admin_text(update, context):
     elif state == "description":
         context.user_data["description"] = value
         context.user_data["state"] = "preview"
+
         await update.message.reply_text(
             "🖼 Акнун сурат ё трейлери кӯтоҳ фиристед.\n"
             "Агар пешнамоиш лозим набошад, /publish нависед."
@@ -790,7 +1232,9 @@ async def admin_text(update, context):
 
         if code in db["movies"]:
             del db["movies"][code]
+
             await save_database()
+
             await update.message.reply_text(
                 f"✅ Кинои {code} нест карда шуд."
             )
@@ -828,10 +1272,16 @@ async def publish_movie(update, context):
     code = str(max(numbers, default=100) + 1)
 
     bot_info = await context.bot.get_me()
-    watch_url = f"https://t.me/{bot_info.username}?start={code}"
+
+    watch_url = (
+        f"https://t.me/{bot_info.username}?start={code}"
+    )
 
     keyboard = InlineKeyboardMarkup([[
-        InlineKeyboardButton("🎬 Тамошо", url=watch_url)
+        InlineKeyboardButton(
+            "🎬 Тамошо",
+            url=watch_url
+        )
     ]])
 
     caption = (
@@ -883,6 +1333,7 @@ async def publish_movie(update, context):
 
     except Exception as error:
         logger.error("Publish error: %s", error)
+
         await update.effective_message.reply_text(
             f"❌ Нашри кино иҷро нашуд:\n{error}"
         )
@@ -909,6 +1360,7 @@ async def admin_command(update, context):
         return
 
     context.user_data.clear()
+
     await update.message.reply_text(
         "👑 Панели админ",
         reply_markup=admin_keyboard()
@@ -920,8 +1372,10 @@ async def cancel_command(update, context):
         return
 
     context.user_data.clear()
+
     await update.message.reply_text(
-        "❌ Амалиёт бекор карда шуд."
+        "❌ Амалиёт бекор карда шуд.",
+        reply_markup=admin_keyboard()
     )
 
 
@@ -932,6 +1386,7 @@ async def cancel_command(update, context):
 async def post_init(app):
     logger.info("KINO BOT STARTED")
     logger.info("Movies loaded: %s", len(db["movies"]))
+    logger.info("Series loaded: %s", len(db["series"]))
     logger.info("Users loaded: %s", len(db["users"]))
     logger.info("Posts loaded: %s", len(db["posts"]))
     logger.info("Join requests: %s", len(db["request_users"]))
@@ -970,13 +1425,25 @@ def main():
 
     app.add_handler(
         CallbackQueryHandler(
-            admin_buttons,
-            pattern="^(add|delete|stats|post_add|post_delete)$"
+            show_episode,
+            pattern="^ep:"
         )
     )
 
-    app.add_handler(MessageHandler(filters.VIDEO, admin_video))
-    app.add_handler(MessageHandler(filters.PHOTO, admin_photo))
+    app.add_handler(
+        CallbackQueryHandler(
+            admin_buttons,
+            pattern="^(add|delete|stats|post_add|post_delete|series_add|episode_add|episode_delete)$"
+        )
+    )
+
+    app.add_handler(
+        MessageHandler(filters.VIDEO, admin_video)
+    )
+
+    app.add_handler(
+        MessageHandler(filters.PHOTO, admin_photo)
+    )
 
     app.add_handler(
         MessageHandler(
