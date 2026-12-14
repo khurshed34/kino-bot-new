@@ -533,7 +533,6 @@ async def show_series(chat_id, context, code):
 
         except Exception as error:
             failed += 1
-
             logger.error(
                 "Episode sending error: %s",
                 error
@@ -852,6 +851,7 @@ async def begin_movie(update, context):
     context.user_data["state"] = "batch_video"
     context.user_data["batch_movies"] = []
     context.user_data.pop("batch_poster_file_id", None)
+    context.user_data.pop("batch_poster_type", None)
 
     await update.effective_message.reply_text(
         "📹 Видеои кинои якумро фиристед."
@@ -860,12 +860,17 @@ async def begin_movie(update, context):
 
 async def save_batch_movie(update, context):
     poster = context.user_data.get("batch_poster_file_id")
+    poster_type = context.user_data.get(
+        "batch_poster_type",
+        "photo"
+    )
 
     item = {
         "file_id": context.user_data.get("pending_file_id"),
         "title": context.user_data.get("title"),
         "description": context.user_data.get("description"),
-        "poster_file_id": poster
+        "poster_file_id": poster,
+        "poster_type": poster_type
     }
 
     if not all(item.values()):
@@ -929,6 +934,10 @@ async def publish_batch(update, context):
         return
 
     poster = context.user_data.get("batch_poster_file_id")
+    poster_type = context.user_data.get(
+        "batch_poster_type",
+        "photo"
+    )
 
     if not poster:
         await query.message.reply_text(
@@ -950,7 +959,8 @@ async def publish_batch(update, context):
             "file_id": item["file_id"],
             "title": item["title"],
             "description": item["description"],
-            "poster_file_id": poster
+            "poster_file_id": poster,
+            "poster_type": poster_type
         }
 
         movie_codes.append(code)
@@ -992,12 +1002,21 @@ async def publish_batch(update, context):
             "тугмаи зерро пахш кунед."
         )
 
-        await context.bot.send_photo(
-            chat_id=MAIN_CHANNEL,
-            photo=poster,
-            caption=caption[:1024],
-            reply_markup=keyboard
-        )
+        if poster_type == "video":
+            await context.bot.send_video(
+                chat_id=MAIN_CHANNEL,
+                video=poster,
+                caption=caption[:1024],
+                reply_markup=keyboard
+            )
+
+        else:
+            await context.bot.send_photo(
+                chat_id=MAIN_CHANNEL,
+                photo=poster,
+                caption=caption[:1024],
+                reply_markup=keyboard
+            )
 
     except Exception as error:
         logger.error("Batch publish error: %s", error)
@@ -1125,6 +1144,22 @@ async def admin_video(update, context):
 
     state = context.user_data.get("state")
 
+    # Видеои постер
+    if state == "batch_poster":
+        context.user_data["batch_poster_file_id"] = (
+            update.message.video.file_id
+        )
+
+        context.user_data["batch_poster_type"] = "video"
+
+        await update.message.reply_text(
+            "✅ Видеои постер қабул шуд!"
+        )
+
+        await save_batch_movie(update, context)
+        return
+
+    # Видеои пости оддӣ
     if state == "post_content":
         await create_post(
             update,
@@ -1135,6 +1170,7 @@ async def admin_video(update, context):
         )
         return
 
+    # Видеои кино
     if state == "batch_video":
         try:
             forwarded = await context.bot.forward_message(
@@ -1187,13 +1223,16 @@ async def admin_photo(update, context):
         )
         return
 
+    # Постер ҳамчун акс
     if state == "batch_poster":
         context.user_data["batch_poster_file_id"] = (
             update.message.photo[-1].file_id
         )
 
+        context.user_data["batch_poster_type"] = "photo"
+
         await update.message.reply_text(
-            "✅ Постери асосӣ қабул шуд!"
+            "✅ Постер қабул шуд!"
         )
 
         await save_batch_movie(update, context)
@@ -1236,7 +1275,7 @@ async def admin_text(update, context):
             context.user_data["state"] = "batch_poster"
 
             await update.message.reply_text(
-                "🖼 Акнун постери асосии ҳамаи киноҳоро фиристед."
+                "🖼 Акнун постери асосиро ҳамчун акс ё видео фиристед."
             )
         else:
             await save_batch_movie(update, context)
