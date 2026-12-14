@@ -46,7 +46,6 @@ REPOSITORY = os.getenv(
 BRANCH = os.getenv("GITHUB_REF_NAME", "main")
 
 BACKUP_EVERY = 10
-COLLECTION_PAGE_SIZE = 8
 
 REQUIRED_CHANNELS = [
     {
@@ -408,129 +407,57 @@ async def show_collection(chat_id, context, code, page=0):
         return
 
     movie_codes = collection.get("movies", [])
-    total = len(movie_codes)
 
-    if total == 0:
+    if not movie_codes:
         await context.bot.send_message(
             chat_id,
             "❌ Дар ин маҷмӯа кино нест."
         )
         return
 
-    pages = (
-        total + COLLECTION_PAGE_SIZE - 1
-    ) // COLLECTION_PAGE_SIZE
+    await context.bot.send_message(
+        chat_id,
+        "🎬 ФИРИСТОДАНИ КИНОҲО ОҒОЗ ШУД!\n\n"
+        f"📽 Ҳамагӣ: {len(movie_codes)} кино\n\n"
+        "⏳ Лутфан интизор шавед..."
+    )
 
-    page = max(0, min(page, pages - 1))
+    sent = 0
+    failed = 0
 
-    start_index = page * COLLECTION_PAGE_SIZE
-
-    selected = movie_codes[
-        start_index:start_index + COLLECTION_PAGE_SIZE
-    ]
-
-    buttons = []
-
-    for movie_code in selected:
+    for movie_code in movie_codes:
         movie = db["movies"].get(str(movie_code))
 
         if not movie:
+            failed += 1
             continue
 
-        buttons.append([
-            InlineKeyboardButton(
-                "🎬 " + movie.get("title", "Кино")[:45],
-                callback_data=f"cm:{code}:{movie_code}"
+        try:
+            await context.bot.send_video(
+                chat_id=chat_id,
+                video=movie["file_id"],
+                caption=movie.get("title", "🎬 Кино")
             )
-        ])
 
-    navigation = []
+            db["requests"] += 1
+            sent += 1
 
-    if page > 0:
-        navigation.append(
-            InlineKeyboardButton(
-                "⬅️ Пеш",
-                callback_data=f"cp:{code}:{page - 1}"
+            await asyncio.sleep(0.3)
+
+        except Exception as error:
+            failed += 1
+            logger.error(
+                "Collection movie sending error: %s",
+                error
             )
-        )
 
-    if page < pages - 1:
-        navigation.append(
-            InlineKeyboardButton(
-                "➡️ Баъдӣ",
-                callback_data=f"cp:{code}:{page + 1}"
-            )
-        )
-
-    if navigation:
-        buttons.append(navigation)
+    await save_database()
 
     await context.bot.send_message(
         chat_id,
-        f"🎬 МАҶМӮАИ КИНОҲО\n\n"
-        f"📽 Шумораи киноҳо: {total}\n"
-        f"📄 Саҳифа: {page + 1}/{pages}\n\n"
-        "👇 Кинои дилхоҳатонро интихоб кунед:",
-        reply_markup=InlineKeyboardMarkup(buttons)
-    )
-
-
-async def collection_movie(update, context):
-    query = update.callback_query
-    await query.answer()
-
-    try:
-        _, collection_code, movie_code = query.data.split(":", 2)
-    except ValueError:
-        return
-
-    missing = await check_subscription(
-        query.from_user.id,
-        context
-    )
-
-    if missing:
-        context.user_data["movie_code"] = "C:" + collection_code
-        context.user_data["selected_movie"] = movie_code
-
-        await query.message.reply_text(
-            "❗ Барои тамошои кино ба каналҳо обуна шавед:",
-            reply_markup=sub_keyboard(missing)
-        )
-        return
-
-    collection = db["collections"].get(collection_code.upper())
-
-    if not collection or str(movie_code) not in [
-        str(x) for x in collection.get("movies", [])
-    ]:
-        await query.message.reply_text(
-            "❌ Ин кино дар маҷмӯа нест."
-        )
-        return
-
-    await send_movie(
-        query.message.chat_id,
-        context,
-        movie_code
-    )
-
-
-async def collection_page(update, context):
-    query = update.callback_query
-    await query.answer()
-
-    try:
-        _, code, page = query.data.split(":", 2)
-        page = int(page)
-    except (ValueError, TypeError):
-        return
-
-    await show_collection(
-        query.message.chat_id,
-        context,
-        code,
-        page
+        "✅ ФИРИСТОДАНИ КОЛЛЕКСИЯ АНҶОМ ЁФТ!\n\n"
+        f"📨 Фиристода шуд: {sent}\n"
+        f"❌ Хато: {failed}"
     )
 
 
@@ -548,25 +475,6 @@ def create_series_code():
             numbers.append(int(value[1:]))
 
     return "S" + str(max(numbers, default=100) + 1)
-
-
-def series_keyboard(code, series):
-    buttons = []
-
-    episodes = series.get("episodes", {})
-
-    for episode_number in sorted(
-        episodes,
-        key=lambda x: int(x) if str(x).isdigit() else 0
-    ):
-        buttons.append([
-            InlineKeyboardButton(
-                f"▶️ Серия {episode_number}",
-                callback_data=f"ep:{code}:{episode_number}"
-            )
-        ])
-
-    return InlineKeyboardMarkup(buttons)
 
 
 async def show_series(chat_id, context, code):
@@ -589,75 +497,56 @@ async def show_series(chat_id, context, code):
         )
         return
 
-    description = series.get("description", "")
-
     await context.bot.send_message(
         chat_id,
         f"📺 {series['title']}\n\n"
-        f"{description}\n\n"
-        f"🎞 Шумораи серияҳо: {len(episodes)}\n\n"
-        "👇 Серияи дилхоҳро интихоб кунед:",
-        reply_markup=series_keyboard(code, series)
+        f"🎞 Ҳамагӣ: {len(episodes)} серия\n\n"
+        "⏳ Ҳамаи серияҳо фиристода мешаванд..."
     )
 
-
-async def show_episode(update, context):
-    query = update.callback_query
-    await query.answer()
-
-    try:
-        _, code, number = query.data.split(":", 2)
-    except ValueError:
-        return
-
-    missing = await check_subscription(
-        query.from_user.id,
-        context
+    sorted_episodes = sorted(
+        episodes.items(),
+        key=lambda x: (
+            int(x[0]) if str(x[0]).isdigit() else 0
+        )
     )
 
-    if missing:
-        await query.message.reply_text(
-            "❗ Барои тамошои серия ба каналҳо обуна шавед:",
-            reply_markup=sub_keyboard(missing)
-        )
-        return
+    sent = 0
+    failed = 0
 
-    series = db["series"].get(code.upper())
-
-    if not series:
-        await query.message.reply_text(
-            "❌ Сериал ёфт нашуд."
-        )
-        return
-
-    episode = series.get("episodes", {}).get(number)
-
-    if not episode:
-        await query.message.reply_text(
-            "❌ Ин серия ёфт нашуд."
-        )
-        return
-
-    try:
-        await context.bot.send_video(
-            chat_id=query.message.chat_id,
-            video=episode["file_id"],
-            caption=(
-                f"📺 {series['title']}\n"
-                f"🎞 Серия {number}\n"
-                f"🎬 {episode.get('title', '')}"
+    for number, episode in sorted_episodes:
+        try:
+            await context.bot.send_video(
+                chat_id=chat_id,
+                video=episode["file_id"],
+                caption=(
+                    f"📺 {series['title']}\n"
+                    f"🎞 Серия {number}\n"
+                    f"🎬 {episode.get('title', '')}"
+                )
             )
-        )
 
-        db["requests"] += 1
-        await save_database()
+            db["requests"] += 1
+            sent += 1
 
-    except Exception as error:
-        logger.error("Episode sending error: %s", error)
+            await asyncio.sleep(0.3)
 
-        await query.message.reply_text(
-            "❌ Ҳангоми фиристодани серия хато шуд."
-        )
+        except Exception as error:
+            failed += 1
+
+            logger.error(
+                "Episode sending error: %s",
+                error
+            )
+
+    await save_database()
+
+    await context.bot.send_message(
+        chat_id,
+        "✅ ФИРИСТОДАНИ СЕРИЯҲО АНҶОМ ЁФТ!\n\n"
+        f"📨 Фиристода шуд: {sent}\n"
+        f"❌ Хато: {failed}"
+    )
 
 
 # =====================================================
@@ -762,21 +651,7 @@ async def check_button(update, context):
             collection_code
         )
 
-        selected = context.user_data.get("selected_movie")
-
-        if selected:
-            collection = db["collections"].get(collection_code, {})
-
-            if str(selected) in [
-                str(x) for x in collection.get("movies", [])
-            ]:
-                await send_movie(
-                    query.message.chat_id,
-                    context,
-                    selected
-                )
-
-            context.user_data.pop("selected_movie", None)
+        context.user_data.pop("selected_movie", None)
 
     elif str(code).upper().startswith("C"):
         await show_collection(
@@ -791,6 +666,8 @@ async def check_button(update, context):
             context,
             code
         )
+
+    context.user_data.pop("movie_code", None)
 
 
 # =====================================================
@@ -1111,7 +988,7 @@ async def publish_batch(update, context):
             "🍿 КИНОҲОИ НАВ\n\n"
             f"{movie_list}\n\n"
             f"📽 Ҳамагӣ: {len(batch)} кино\n\n"
-            "👇 Барои интихоб ва тамошои кино "
+            "👇 Барои тамошои ҳамаи киноҳо "
             "тугмаи зерро пахш кунед."
         )
 
@@ -1459,27 +1336,6 @@ def main():
         CallbackQueryHandler(
             check_button,
             pattern="^check$"
-        )
-    )
-
-    app.add_handler(
-        CallbackQueryHandler(
-            show_episode,
-            pattern="^ep:"
-        )
-    )
-
-    app.add_handler(
-        CallbackQueryHandler(
-            collection_movie,
-            pattern="^cm:"
-        )
-    )
-
-    app.add_handler(
-        CallbackQueryHandler(
-            collection_page,
-            pattern="^cp:"
         )
     )
 
