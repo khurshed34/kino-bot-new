@@ -3,12 +3,12 @@ name: Kino Bot
 
 on:
   workflow_dispatch:
+
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "0 */5 * * *"
 
 permissions:
   contents: write
-  actions: write
 
 concurrency:
   group: kino-bot
@@ -17,26 +17,112 @@ concurrency:
 jobs:
   run-bot:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 290
 
     steps:
+      # 1. Download repository
       - name: Get repository
         uses: actions/checkout@v4
         with:
           persist-credentials: true
+          fetch-depth: 0
 
+      # 2. Install Python
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Install libraries
-        run: pip install -r requirements.txt
+      # 3. Install dependencies
+      - name: Install requirements
+        run: |
+          python -m pip install --upgrade pip
+          if [ -f requirements.txt ]; then
+            pip install -r requirements.txt
+          else
+            pip install "python-telegram-bot==21.10"
+          fi
 
-      - name: Start bot
+      # 4. Start Kino Bot
+      - name: Start Kino Bot
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
+          REPOSITORY: ${{ github.repository }}
           GITHUB_REF_NAME: ${{ github.ref_name }}
-        run: python main.py
+          PYTHONUNBUFFERED: "1"
+        run: |
+          echo "Starting Kino Bot..."
+
+          set +e
+
+          timeout \
+            --signal=TERM \
+            --kill-after=30s \
+            16800s \
+            python -u main.py
+
+          STATUS=$?
+
+          echo "Bot stopped with exit code: $STATUS"
+
+          if [ "$STATUS" -eq 124 ] || [ "$STATUS" -eq 143 ]; then
+            echo "Scheduled restart time reached."
+            exit 0
+          fi
+
+          exit "$STATUS"
+
+      # 5. Save database even if bot stops
+      - name: Save database to GitHub
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+
+          git config user.name "Kino Bot"
+          git config user.email "kino-bot@users.noreply.github.com"
+
+          BRANCH="${GITHUB_REF_NAME}"
+
+          if [ -z "$BRANCH" ]; then
+            BRANCH="main"
+          fi
+
+          if [ ! -f movies.json ]; then
+            echo "movies.json not found."
+            exit 0
+          fi
+
+          git add movies.json
+
+          if git diff --cached --quiet; then
+            echo "No database changes."
+            exit 0
+          fi
+
+          git commit -m "Save Kino Bot database"
+
+          for ATTEMPT in 1 2 3 4 5; do
+            echo "Push attempt $ATTEMPT"
+
+            git fetch origin "$BRANCH"
+
+            if ! git pull --rebase -X theirs origin "$BRANCH"; then
+              echo "Rebase failed."
+              git rebase --abort || true
+              sleep 5
+              continue
+            fi
+
+            if git push origin "HEAD:$BRANCH"; then
+              echo "Database saved successfully!"
+              exit 0
+            fi
+
+            sleep 10
+          done
+
+          echo "Could not save database after 5 attempts."
+          exit 1
