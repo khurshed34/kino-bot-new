@@ -430,6 +430,13 @@
       "description": "35",
       "poster_file_id": "AgACAgIAAxkBAAIOu2shEpNAFQGFBI_ZFjZSHp4fS4_4AALMJGsbvC4ISYWW9OUUe1sEAQADAgADeQADPQQ",
       "poster_type": "photo"
+    },
+    "170": {
+      "file_id": "BAACAgQAAxkBAAIQ0GsiQGozxQMxjwX5BNB7ho5nL9fnAAIRHAAC_uSRUzJMfU5-IvCDPQQ",
+      "title": "Asterix & Obelix: The Middle Kingdom",
+      "description": "2023",
+      "poster_file_id": "AgACAgIAAxkBAAIQ1msiQtzDgb9eE0esws76b6k89IEOAAJBImsb3w0YSWxPtTRlFR8UAQADAgADeQADPQQ",
+      "poster_type": "photo"
     }
   },
   "users": [
@@ -590,7 +597,7 @@
     5707737510,
     1234613577
   ],
-  "requests": 504,
+  "requests": 507,
   "pending_requests": {
     "8932813495": {
       "status": "pending",
@@ -1842,7 +1849,13 @@
         "169"
       ],
       "count": 36
+    },
+    "C105": {
+      "movies": [
+        "170"
+      ],
+      "count": 1
     }
   },
-  "next_collection_id": 105
+  "next_collection_id": 106
 }
