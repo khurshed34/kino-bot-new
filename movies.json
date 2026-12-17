@@ -440,16 +440,9 @@
     },
     "171": {
       "file_id": "BAACAgQAAxkBAAIRsGsjyi9vEKdqZGCyEnyA4bYhpOFKAAIfJQACcyU5UJ0lD0ymjcaCPQQ",
-      "title": "Одя",
-      "description": "Вдд",
-      "poster_file_id": "AgACAgIAAxkBAAISGWsj7xwmNJoLy3zcWr6sugABuWRFVwACpSJrG9lWIEmHqv6DcNXLCQEAAwIAA3kAAz0E",
-      "poster_type": "photo"
-    },
-    "172": {
-      "file_id": "BAACAgQAAxkBAAIRsGsjyi9vEKdqZGCyEnyA4bYhpOFKAAIfJQACcyU5UJ0lD0ymjcaCPQQ",
-      "title": "1. 🎬 🖼 Филм: «Посбонон» 🖼 The Watchers (2024) ⭐️ IMDb: 5.7\n🎭 Жанр: #Даҳшатнок #Асроромез #Фантастика #Триллер 🌐 Кишвари истеҳсолкунанда: ИМА | Ирландия",
-      "description": "Кам тар хато шуда буд ислохш кадем",
-      "poster_file_id": "BAACAgIAAxkBAAISLWsj_6aSKPQ5IN5ONF5PSvsp6wMzAAKcrQAC2VYgSdrHGgG7g4kgPQQ",
+      "title": "🖼 Филм: «Посбонон» 🖼 The Watchers (2024) ⭐️ IMDb: 5.7\n🎭 Жанр: #Даҳшатнок #Асроромез #Фантастика #Триллер 🌐 Кишвари истеҳсолкунанда: ИМА | Ирландия",
+      "description": "1",
+      "poster_file_id": "BAACAgIAAxkBAAIRtmsjy21HQP3UyRqHsW8y9wIFZ6fVAAKDqgAC2VYgSUdeiPUqvuykPQQ",
       "poster_type": "video"
     }
   },
@@ -614,9 +607,11 @@
     7170802016,
     5903656452,
     7187429122,
+    8540969190,
+    9200169046,
     8511972037
   ],
-  "requests": 619,
+  "requests": 579,
   "pending_requests": {
     "8932813495": {
       "status": "pending",
@@ -656,9 +651,8 @@
       "date": "2026-11-22T17:45:52+00:00"
     },
     "5234597137": {
-      "status": "pending",
       "chat_id": -1004307552065,
-      "date": "2026-12-17 12:24:44+00:00"
+      "date": "2026-11-27T19:42:36+00:00"
     },
     "8077812808": {
       "chat_id": -1004307552065,
@@ -990,10 +984,10 @@
       "chat_id": -1004307552065,
       "date": "2026-12-16 20:53:30+00:00"
     },
-    "8511972037": {
+    "8540969190": {
       "status": "pending",
       "chat_id": -1004307552065,
-      "date": "2026-12-17 16:42:37+00:00"
+      "date": "2026-12-17 11:24:15+00:00"
     }
   },
   "instagram_confirmed": [
@@ -1166,8 +1160,7 @@
     6439798489,
     5903656452,
     7187429122,
-    5234597137,
-    8511972037
+    8540969190
   ],
   "posts": {
     "1": {
@@ -1920,13 +1913,7 @@
         "171"
       ],
       "count": 1
-    },
-    "C107": {
-      "movies": [
-        "172"
-      ],
-      "count": 1
     }
   },
-  "next_collection_id": 108
+  "next_collection_id": 107
 }
