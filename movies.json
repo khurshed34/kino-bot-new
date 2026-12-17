@@ -437,13 +437,6 @@
       "description": "2023",
       "poster_file_id": "AgACAgIAAxkBAAIQ1msiQtzDgb9eE0esws76b6k89IEOAAJBImsb3w0YSWxPtTRlFR8UAQADAgADeQADPQQ",
       "poster_type": "photo"
-    },
-    "171": {
-      "file_id": "BAACAgQAAxkBAAIRsGsjyi9vEKdqZGCyEnyA4bYhpOFKAAIfJQACcyU5UJ0lD0ymjcaCPQQ",
-      "title": "🖼 Филм: «Посбонон» 🖼 The Watchers (2024) ⭐️ IMDb: 5.7\n🎭 Жанр: #Даҳшатнок #Асроромез #Фантастика #Триллер 🌐 Кишвари истеҳсолкунанда: ИМА | Ирландия",
-      "description": "1",
-      "poster_file_id": "BAACAgIAAxkBAAIRtmsjy21HQP3UyRqHsW8y9wIFZ6fVAAKDqgAC2VYgSUdeiPUqvuykPQQ",
-      "poster_type": "video"
     }
   },
   "users": [
@@ -606,11 +599,9 @@
     734961064,
     7170802016,
     5903656452,
-    7187429122,
-    8540969190,
-    9200169046
+    7187429122
   ],
-  "requests": 579,
+  "requests": 578,
   "pending_requests": {
     "8932813495": {
       "status": "pending",
@@ -982,11 +973,6 @@
       "status": "pending",
       "chat_id": -1004307552065,
       "date": "2026-12-16 20:53:30+00:00"
-    },
-    "8540969190": {
-      "status": "pending",
-      "chat_id": -1004307552065,
-      "date": "2026-12-17 11:24:15+00:00"
     }
   },
   "instagram_confirmed": [
@@ -1158,8 +1144,7 @@
     7170802016,
     6439798489,
     5903656452,
-    7187429122,
-    8540969190
+    7187429122
   ],
   "posts": {
     "1": {
@@ -1906,13 +1891,7 @@
         "170"
       ],
       "count": 1
-    },
-    "C106": {
-      "movies": [
-        "171"
-      ],
-      "count": 1
     }
   },
-  "next_collection_id": 107
+  "next_collection_id": 106
 }
