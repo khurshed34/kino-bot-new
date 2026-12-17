@@ -15,6 +15,7 @@ permissions:
 jobs:
   restart:
     if: >-
+      github.event.workflow_run.conclusion == 'success' ||
       github.event.workflow_run.conclusion == 'cancelled' ||
       github.event.workflow_run.conclusion == 'timed_out'
 
@@ -34,4 +35,3 @@ jobs:
             --method POST \
             "repos/$REPOSITORY/actions/workflows/bot.yml/dispatches" \
             -f ref="$DEFAULT_BRANCH"
-
