@@ -444,6 +444,20 @@
       "description": "1",
       "poster_file_id": "BAACAgIAAxkBAAIRtmsjy21HQP3UyRqHsW8y9wIFZ6fVAAKDqgAC2VYgSUdeiPUqvuykPQQ",
       "poster_type": "video"
+    },
+    "172": {
+      "file_id": "BAACAgIAAxkBAAISZWsk7zFGHcmfJYhFhW7ca31vTFNZAAKtrgACj5YpSfP71o2zgF80PQQ",
+      "title": "Проект A 1983\nЖанр: боевик, комедия\nЧеки чан \nЗабон руси",
+      "description": "2",
+      "poster_file_id": "AgACAgIAAxkBAAISb2sk8L0HvohFSB3odxe7SdKjl_O0AAK4IWsb2VYoSQrddN62ClAXAQADAgADeAADPQQ",
+      "poster_type": "photo"
+    },
+    "173": {
+      "file_id": "BAACAgIAAxkBAAISc2sk8NZA7cdFZawgKrP3kymLPu5VAAK2rgACj5YpSTB4olwovJ3HPQQ",
+      "title": "Проект 2",
+      "description": "2",
+      "poster_file_id": "AgACAgIAAxkBAAISb2sk8L0HvohFSB3odxe7SdKjl_O0AAK4IWsb2VYoSQrddN62ClAXAQADAgADeAADPQQ",
+      "poster_type": "photo"
     }
   },
   "users": [
@@ -613,9 +627,11 @@
     8734638206,
     8177004538,
     6932562307,
-    1800842202
+    1800842202,
+    5782139125,
+    8544452848
   ],
-  "requests": 581,
+  "requests": 583,
   "pending_requests": {
     "8932813495": {
       "status": "pending",
@@ -1929,7 +1945,14 @@
         "171"
       ],
       "count": 1
+    },
+    "C107": {
+      "movies": [
+        "172",
+        "173"
+      ],
+      "count": 2
     }
   },
-  "next_collection_id": 107
+  "next_collection_id": 108
 }
