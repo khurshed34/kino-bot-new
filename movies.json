@@ -472,6 +472,13 @@
       "description": "2",
       "poster_file_id": "AgACAgIAAxkBAAITKmsnpyKinyjYzWnquPSBOwcm5kUfAALxIWsbC9w4SY4-f63lP1PsAQADAgADeAADPQQ",
       "poster_type": "photo"
+    },
+    "176": {
+      "file_id": "BAACAgUAAyEFAAMBA4HVZwADbWsoDFPmZt9_FfWUy-usB8gogXMRAAKrHwACvhHxVNQl1UXzenT_PQQ",
+      "title": "📼 Филми «Поезди тезгард» (Bullet Train, 2022)\n⭐️ IMDb: 7.3\n🎭 Жанр: #Экшн #Комедия #Триллер\n🌐 Кишвари истеҳсолкунанда: ИМА 🇺🇸 | Ҷопон 🇯🇵",
+      "description": "1",
+      "poster_file_id": "BAACAgIAAxkBAAIT5WsoDefB4AeZBto3HoofsFnO8_FQAAL4pAACjodJSY94um4pCuDfPQQ",
+      "poster_type": "video"
     }
   },
   "users": [
@@ -1994,7 +2001,13 @@
         "175"
       ],
       "count": 2
+    },
+    "C109": {
+      "movies": [
+        "176"
+      ],
+      "count": 1
     }
   },
-  "next_collection_id": 109
+  "next_collection_id": 110
 }
