@@ -486,6 +486,13 @@
       "description": "1",
       "poster_file_id": "BAACAgIAAxkBAAIUMGspZ5TzvBGcC9HVPV1Ywz-_1brBAAILtQACjodRSbiNWNh-1ZxVPQQ",
       "poster_type": "video"
+    },
+    "178": {
+      "file_id": "BAACAgUAAxkBAAIU7WsqpR0jHC1WOA8LiCjYbBHFZ2oEAAJlJQACGwJJVbhktXPtla-aPQQ",
+      "title": "Avengers.Doomsday\nИНТИҚОМҶУЁН РУЗИ ҚИЁМАТ \nЗАБОН ФОРСИ\n\nРои кнен лубой хама тамошо кна",
+      "description": "1",
+      "poster_file_id": "BAACAgIAAxkBAAIU82sqpgGbxngH4CYalGtFU6Qo0TSFAAIgsgAC3pJRSTR-zeuZjsT7PQQ",
+      "poster_type": "video"
     }
   },
   "users": [
@@ -666,9 +673,10 @@
     8841551776,
     6934399959,
     8616433473,
-    7106564176
+    7106564176,
+    8501624435
   ],
-  "requests": 755,
+  "requests": 757,
   "pending_requests": {
     "8932813495": {
       "status": "pending",
@@ -1100,6 +1108,11 @@
       "status": "pending",
       "chat_id": -1004307552065,
       "date": "2026-12-21 20:01:34+00:00"
+    },
+    "8501624435": {
+      "status": "pending",
+      "chat_id": -1004307552065,
+      "date": "2026-12-22 16:33:46+00:00"
     }
   },
   "instagram_confirmed": [
@@ -1283,7 +1296,8 @@
     6934399959,
     8616433473,
     8581355617,
-    7106564176
+    7106564176,
+    8501624435
   ],
   "posts": {
     "1": {
@@ -2062,7 +2076,13 @@
         "177"
       ],
       "count": 1
+    },
+    "C111": {
+      "movies": [
+        "178"
+      ],
+      "count": 1
     }
   },
-  "next_collection_id": 111
+  "next_collection_id": 112
 }
