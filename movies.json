@@ -696,6 +696,13 @@
       "description": "Т",
       "poster_file_id": "BAACAgIAAxkBAAIZf2s05VSOeh203B56zKOp-7As7REmAAK5swACUg-oSbpqa4rNxNaiPQQ",
       "poster_type": "video"
+    },
+    "208": {
+      "file_id": "BAACAgIAAxkBAAIaEms2eOepU0kF-iTHEiLwJ9FbJGqsAAJVrAACsS-wSTj_FL-jDX_LPQQ",
+      "title": "хусури ман кисми 39",
+      "description": "1",
+      "poster_file_id": "AgACAgIAAxkBAAIaGGs2eRc9ERURMdiH89LkCfltZAyHAAIGJ2sbeCK4Sek-u0g1bzs4AQADAgADeQADPQQ",
+      "poster_type": "photo"
     }
   },
   "users": [
@@ -3316,7 +3323,13 @@
         "207"
       ],
       "count": 1
+    },
+    "C117": {
+      "movies": [
+        "208"
+      ],
+      "count": 1
     }
   },
-  "next_collection_id": 117
+  "next_collection_id": 118
 }
