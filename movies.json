@@ -696,13 +696,6 @@
       "description": "Т",
       "poster_file_id": "BAACAgIAAxkBAAIZf2s05VSOeh203B56zKOp-7As7REmAAK5swACUg-oSbpqa4rNxNaiPQQ",
       "poster_type": "video"
-    },
-    "208": {
-      "file_id": "BAACAgIAAxkBAAIaEms2eOepU0kF-iTHEiLwJ9FbJGqsAAJVrAACsS-wSTj_FL-jDX_LPQQ",
-      "title": "хусури ман кисми 39",
-      "description": "1",
-      "poster_file_id": "AgACAgIAAxkBAAIaGGs2eRc9ERURMdiH89LkCfltZAyHAAIGJ2sbeCK4Sek-u0g1bzs4AQADAgADeQADPQQ",
-      "poster_type": "photo"
     }
   },
   "users": [
@@ -919,12 +912,9 @@
     5778831709,
     7045193814,
     7436695513,
-    7318839018,
-    1683987436,
-    8295544252,
-    7080232072
+    7318839018
   ],
-  "requests": 1036,
+  "requests": 1031,
   "pending_requests": {
     "8932813495": {
       "status": "pending",
@@ -1492,21 +1482,6 @@
       "status": "pending",
       "chat_id": -1004307552065,
       "date": "2026-12-31 10:24:17+00:00"
-    },
-    "1683987436": {
-      "status": "pending",
-      "chat_id": -1004307552065,
-      "date": "2026-12-31 14:46:11+00:00"
-    },
-    "8295544252": {
-      "status": "pending",
-      "chat_id": -1004307552065,
-      "date": "2026-12-31 15:49:29+00:00"
-    },
-    "7080232072": {
-      "status": "pending",
-      "chat_id": -1004307552065,
-      "date": "2026-12-31 16:25:13+00:00"
     }
   },
   "instagram_confirmed": [
@@ -1718,10 +1693,7 @@
     5628661783,
     7966705785,
     7045193814,
-    7436695513,
-    1683987436,
-    8295544252,
-    7080232072
+    7436695513
   ],
   "posts": {
     "1": {
@@ -3337,13 +3309,7 @@
         "207"
       ],
       "count": 1
-    },
-    "C117": {
-      "movies": [
-        "208"
-      ],
-      "count": 1
     }
   },
-  "next_collection_id": 118
+  "next_collection_id": 117
 }
